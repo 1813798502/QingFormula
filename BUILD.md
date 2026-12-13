@@ -1,19 +1,35 @@
-# 轻公式 2.0 离线版
+# 构建轻公式 3.0
 
-`release` 是可运行目录。分发包只放程序及运行文件，不包含个人资料和测试数据。`src` 保留项目源码和前端资源。
+本项目在 Windows x64 使用 Rust GNU 工具链、MinGW-w64、PowerShell 7 构建。请将 x86_64-w64-mingw32-gcc 和 windres 加到 PATH。建议编译工具链和 CARGO_TARGET_DIR 使用纯英文路径，避免 GNU 链接器解析路径失败。
 
-## 构建
-
-使用 .NET 10 SDK 在本目录执行
+## 编译与运行
 
 ```powershell
-dotnet publish .\src\Qing.csproj -c Release -r win-x64 --self-contained true -o .\release
+rustup toolchain install stable-x86_64-pc-windows-gnu
+rustup override set stable-x86_64-pc-windows-gnu
+cargo test --locked --release
+.\tools\build.ps1 -Output release
+.\release\轻公式.exe
 ```
 
-从 [微软官方页面](https://developer.microsoft.com/microsoft-edge/webview2/) 下载 Fixed Version x64 CAB。用 expand.exe 解包，将包含 msedgewebview2.exe 的完整目录放到 `release\WebView2`。发布包保留 ui、licenses、WebView2、轻公式.exe 和使用说明.txt。更换固定运行时时应同时更新使用说明中的版本号。参见 [WebView2 部署文档](https://learn.microsoft.com/microsoft-edge/webview2/concepts/distribution)。
+构建脚本会把 x64 WebView2Loader.dll、编辑器资源和第三方许可复制到输出目录。仅复制 cargo build 产生的可执行文件无法运行。
 
-## 验证
+## 完整离线包
 
-构建测试版时在 publish 命令中附加 `-p:RunChecks=true`，输出到独立目录，复制同版 WebView2 子目录。先在当前工作目录新建 build 文件夹。测试版使用独立的缓存，验证实际运行时路径，测试面板模板转换和 DOCX、PNG 输出。若设置环境变量 `CHECK_OFFICE=1`，还会创建临时 Word、WPS 文档进行插入测试，请在没有其他编辑任务的环境下执行。正式发布不带测试入口。
+从[微软官方下载页](https://developer.microsoft.com/microsoft-edge/webview2/)获取 Fixed Version x64 CAB，解包后定位到包含 msedgewebview2.exe 的目录。先完成上一节的轻量版构建，再将固定运行时的路径作为参数传给打包脚本。该脚本使用 Python 3 标准库，同时生成两种 ZIP 并逐个比对文件。
 
-已在本机用自带 .NET 10.0.16 与 WebView2 159.0.4402.55 验证 192 项转换及五类公式读回。该机器同时装有 Word 和 WPS。原生公式转换由 src/NativeMath.cs 完成，不调用 Word 或外部 XSL。
+```powershell
+python tools/package.py "D:\WebView2"
+```
+
+## 本地验证
+
+```powershell
+.\tools\build.ps1 -Checks
+.\build\checks\轻公式.exe
+```
+
+测试版启用独立配置目录，加载测试脚本，逐项生成 192 个模板及符号的 OMML，并导出五个示例 DOCX 和一张 PNG。设置环境变量 `CHECK_OFFICE=1` 后再启动测试版，会在新建的 Word 和 WPS 文字临时文档中验证原生插入、段落数、前后正文和选区保护。建议在没有其他文档编辑任务时运行。发布版不带测试入口。
+
+3.0.0 构建环境使用 Rust 1.100.1、MinGW-w64 GCC 15.2.0。完整包附带 WebView2 159.0.4402.55。更新依赖后请同步更新 licenses 中的声明并重新验证。
+

@@ -1,0 +1,231 @@
+//! Late-bound Word/WPS automation. Called only on the UI thread (COM STA).
+use anyhow::{ensure, Context, Result};
+use std::io::Write;
+use windows::{
+    core::{Interface, BSTR, GUID, HSTRING, PCWSTR},
+    Win32::System::{Com::*, Ole::GetActiveObject, Variant::VARIANT as V},
+};
+
+pub struct App(IDispatch);
+impl App {
+    // COM Automation passes its positional arguments right to left.
+    fn invoke(&self, name: &str, flags: DISPATCH_FLAGS, mut args: Vec<V>) -> Result<V> {
+        let key = HSTRING::from(name);
+        let mut id = 0;
+        let iid = GUID::zeroed();
+        let mut result = V::default();
+        args.reverse();
+        let mut put = -3i32;
+        let mut params = DISPPARAMS {
+            cArgs: args.len() as u32,
+            rgvarg: args.as_mut_ptr(),
+            ..Default::default()
+        };
+        if flags == DISPATCH_PROPERTYPUT {
+            params.cNamedArgs = 1;
+            params.rgdispidNamedArgs = &mut put;
+        }
+        unsafe {
+            self.0
+                .GetIDsOfNames(&iid, &PCWSTR(key.as_ptr()), 1, 0x400, &mut id)
+                .with_context(|| format!("找不到接口 {name}"))?;
+            self.0
+                .Invoke(
+                    id,
+                    &iid,
+                    0x400,
+                    flags,
+                    &params,
+                    Some(&mut result),
+                    None,
+                    None,
+                )
+                .with_context(|| format!("调用 {name} 失败"))?;
+        }
+        Ok(result)
+    }
+    fn method(&self, n: &str, a: Vec<V>) -> Result<V> {
+        self.invoke(n, DISPATCH_METHOD, a)
+    }
+    fn get(&self, n: &str) -> Result<V> {
+        self.invoke(n, DISPATCH_PROPERTYGET, vec![])
+    }
+    fn child(&self, n: &str) -> Result<Self> {
+        Ok(Self(IDispatch::try_from(&self.get(n)?)?))
+    }
+    fn string(&self, n: &str) -> Result<String> {
+        Ok(BSTR::try_from(&self.get(n)?)?.to_string())
+    }
+    fn int(&self, n: &str) -> Result<i32> {
+        Ok(i32::try_from(&self.get(n)?)?)
+    }
+    fn boolean(&self, n: &str) -> Result<bool> {
+        Ok(bool::try_from(&self.get(n)?)?)
+    }
+    fn set_range(&self, start: i32, end: i32) -> Result<()> {
+        self.method("SetRange", vec![start.into(), end.into()])?;
+        Ok(())
+    }
+    fn prog(wps: bool) -> HSTRING {
+        HSTRING::from(if wps {
+            "kwps.Application"
+        } else {
+            "Word.Application"
+        })
+    }
+    pub fn connect(wps: bool) -> Result<Self> {
+        let label = if wps { "WPS 文字" } else { "Word" };
+        let mut unknown = None;
+        unsafe {
+            let id = CLSIDFromProgID(&Self::prog(wps))
+                .with_context(|| format!("未安装 {label} 或自动化组件不可用"))?;
+            GetActiveObject(&id, None, &mut unknown)
+                .with_context(|| format!("请打开 {label} 文档，单击插入位置后切回轻公式。"))?;
+        }
+        let app = Self(unknown.context("无法连接文档")?.cast()?);
+        ensure!(
+            app.child("Documents")?.int("Count")? > 0 && app.boolean("Visible")?,
+            "未检测到可见的 {label} 文档。"
+        );
+        Ok(app)
+    }
+    pub fn name(&self) -> Result<String> {
+        self.child("ActiveDocument")?.string("Name")
+    }
+    pub fn insert(&self, docx: &[u8], expected: &str) -> Result<String> {
+        let mut tmp = tempfile::Builder::new()
+            .prefix("QingFormula-")
+            .suffix(".docx")
+            .tempfile()?;
+        tmp.write_all(docx)?;
+        let path = tmp.into_temp_path();
+        let doc = self.child("ActiveDocument")?;
+        let name = doc.string("Name")?;
+        ensure!(
+            name == expected,
+            "目标文档有变化，请切回文档再返回，核对文档名。"
+        );
+        ensure!(
+            !doc.boolean("ReadOnly")?,
+            "当前文档为只读，请切换至可编辑文档。"
+        );
+        let sel = self.child("Selection")?;
+        let start = sel.int("Start")?;
+        ensure!(
+            start == sel.int("End")?,
+            "已选中内容，请单击插入位置，避免覆盖选区。"
+        );
+        ensure!(
+            sel.child("OMaths")?.int("Count")? == 0,
+            "请将光标移到已有公式之外。"
+        );
+        let undo = self.child("UndoRecord").ok().filter(|u| {
+            u.method("StartCustomRecord", vec!["插入轻公式".into()])
+                .is_ok()
+        });
+        let result = (|| -> Result<()> {
+            ensure!(
+                self.name()? == name && sel.int("Start")? == start && sel.int("End")? == start,
+                "插入位置发生变化，请重试。"
+            );
+            sel.method("InsertFile", vec![path.to_string_lossy().as_ref().into()])?;
+            let end = sel.int("Start")?;
+            let range = sel.child("Range")?.child("Duplicate")?;
+            range.set_range(start, end)?;
+            let formulas = range.child("OMaths")?;
+            ensure!(
+                formulas.int("Count")? == 1,
+                "请核对文档中的插入结果，必要时撤销后改用导出 DOCX。"
+            );
+            let item = formulas.invoke(
+                "Item",
+                DISPATCH_METHOD | DISPATCH_PROPERTYGET,
+                vec![1i32.into()],
+            )?;
+            let last = Self(IDispatch::try_from(&item)?)
+                .child("Range")?
+                .int("End")?;
+            // Remove only the paragraph mark contributed by InsertFile.
+            if end == last + 1 && last > start {
+                range.set_range(last, end)?;
+                if range.string("Text")? == "\r" {
+                    range.method("Delete", vec![])?;
+                    sel.set_range(last, last)?;
+                    if sel.child("OMaths")?.int("Count")? > 0 {
+                        sel.method("MoveRight", vec![1i32.into(), 1i32.into()])?;
+                        if sel.int("Start")? > last {
+                            sel.method("MoveLeft", vec![1i32.into(), 1i32.into()])?;
+                        }
+                        if sel.int("Start")? != last {
+                            sel.set_range(last, last)?;
+                        }
+                    }
+                }
+            }
+            Ok(())
+        })();
+        if let Some(u) = undo {
+            let _ = u.method("EndCustomRecord", vec![]);
+        }
+        result?;
+        Ok(name)
+    }
+}
+
+#[cfg(feature = "checks")]
+pub fn verify(wps: bool, docs: &[Vec<u8>]) -> Result<String> {
+    let app = unsafe {
+        let id = CLSIDFromProgID(&App::prog(wps))?;
+        App(CoCreateInstance(&id, None, CLSCTX_LOCAL_SERVER)?)
+    };
+    let collection = app.child("Documents")?;
+    let initial = collection.int("Count")?;
+    let d = App(IDispatch::try_from(&collection.method("Add", vec![])?)?);
+    let result = (|| -> Result<String> {
+        let name = d.string("Name")?;
+        ensure!(app.name()? == name, "Test document inactive");
+        let content = d.child("Content")?;
+        content.invoke("Text", DISPATCH_PROPERTYPUT, vec!["AB".into()])?;
+        let range = App(IDispatch::try_from(
+            &d.method("Range", vec![0i32.into(), 2i32.into()])?,
+        )?);
+        range.method("Select", vec![])?;
+        ensure!(
+            app.insert(&docs[0], &name).is_err() && d.child("Content")?.string("Text")? == "AB\r",
+            "Selection protection failed"
+        );
+        range.set_range(1, 1)?;
+        range.method("Select", vec![])?;
+        for (i, doc) in docs.iter().enumerate() {
+            ensure!(app.name()? == name, "Test document inactive");
+            if i > 0 {
+                app.child("Selection")?
+                    .method("TypeText", vec![" + ".into()])?;
+            }
+            app.insert(doc, &name)?;
+        }
+        let txt = d.child("Content")?.string("Text")?;
+        ensure!(
+            txt.starts_with('A') && txt.ends_with("B\r"),
+            "Surrounding text changed"
+        );
+        ensure!(
+            d.child("OMaths")?.int("Count")? == docs.len() as i32
+                && d.child("Paragraphs")?.int("Count")? == 1,
+            "Unexpected math or paragraph count"
+        );
+        let xml = d.child("Content")?.string("WordOpenXML")?;
+        for tag in ["<m:f>", "<m:m>", "<m:rad>", "<m:nary>"] {
+            ensure!(xml.contains(tag), "Missing {tag}");
+        }
+        Ok(format!(
+            "{} editable, one paragraph, text & selection protected",
+            docs.len()
+        ))
+    })();
+    d.method("Close", vec![0i32.into()])?;
+    if initial == 0 && collection.int("Count")? == 0 {
+        let _ = app.method("Quit", vec![]);
+    }
+    result
+}

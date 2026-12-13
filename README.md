@@ -1,30 +1,40 @@
 # 轻公式 · QingFormula
 
-轻公式是一款 Windows 桌面公式编辑器。可以点选模板，也可以粘贴 LaTeX，再把公式插入 Microsoft Word 或 WPS 文字。插入的公式使用 Office 原生数学格式（OMML），可在文档中继续编辑。
+在 Windows 上用模板或 LaTeX 输入公式，直接插入 Word 和 WPS 文字。文档里的公式使用原生数学格式（OMML），可以继续编辑。
 
-## 下载和运行
+## 下载 3.0 Rust 版
 
-在本仓库的 **Releases → v2.0.0 → Assets** 中下载 `QingFormula-2.0.0-Windows-x64.zip`。GitHub 自动生成的 `Source code` 压缩包只包含源码。
+| Windows 10 / 11 x64 | 适用场景 |
+| --- | --- |
+| [轻量版 · 2.13 MiB](https://github.com/1813798502/QingFormula/releases/download/v3.0.0/QingFormula-3.0.0-Windows-x64-Lite.zip) | 电脑已有 Microsoft Edge WebView2 运行时，建议先选这个版本 |
+| [完整离线版 · 424 MiB](https://github.com/1813798502/QingFormula/releases/download/v3.0.0/QingFormula-3.0.0-Windows-x64-Offline.zip) | 内置固定版 WebView2，适合离线电脑，建议预留 1.5 GB 空间 |
 
-1. 在 Windows 10 或 11 的 x64 电脑上预留约 1.5 GB 空间，将压缩包完整解压到本地硬盘。
-2. 保留 `WebView2`、`ui` 和 `licenses` 文件夹，双击 `轻公式.exe`。
-3. 打开 Word 或 WPS 文字文档，在要插入公式的位置单击。切回轻公式，核对下方的目标文档名。
-4. 选一个模板，按 Tab 跳到下一个空格，或在 LaTeX 输入框粘贴公式。按 Ctrl + Enter 插入。
+两个版本的公式功能相同，无需安装 Rust、.NET 或 LaTeX。下载后请完整解压到本地硬盘，双击 **轻公式.exe**。保留同目录中的 DLL 和文件夹。GitHub 自动提供的 Source code 压缩包用于开发。
 
-例如，粘贴以下内容可生成一元二次方程的求根公式。
+## 第一次插入公式
+
+1. 用桌面版 Word 或 WPS 文字打开可编辑的 DOCX，单击正文中的插入位置。
+2. 切回轻公式，点击“求根公式”试用，也可以点选模板，按 Tab 跳到下一个空格。
+3. 核对下方的文档名。Word 和 WPS 同时打开时，在左下角选择目标软件。
+4. 单击“插入公式”或按 **Ctrl + Enter**。返回文档，单击插入的公式即可编辑。
+
+试试将下面这行粘贴到 LaTeX 输入框。
 
 ```tex
 x=\frac{-b\pm\sqrt{b^2-4ac}}{2a}
 ```
 
-## 功能与限制
+## 常见问题
 
-- 192 个模板和符号按钮，支持可视化编辑、LaTeX 双向同步、最近使用记录和窗口置顶。
-- 可导出含可编辑公式的 DOCX，或为演示文稿和表格生成透明 PNG。图片需回到编辑器修改并重新生成。
-- 离线版自带 .NET 和 WebView2。直接插入需要支持自动化接口的桌面版 Word 或 WPS 文字。编辑、转换和导出不依赖 Word。
-- 两款软件同时打开时，在左下角选择目标软件。无法连接时，可先导出 DOCX 再复制公式。
-- 草稿与最近使用记录保存在本机。旧版 MathType OLE 对象、自定义宏和部分复杂的数学排版不在支持范围内。
+- **程序打不开**　请先确认压缩包已完整解压。若轻量版找不到 WebView2，请使用完整离线版。
+- **连接不到文档**　关闭文档弹窗，单击正文再返回编辑器。也可导出 DOCX 后复制公式。直接插入需要办公软件支持 Windows 自动化接口。
+- **在 PPT 或表格中使用**　点击“复制高清图片”，或导出透明 PNG。图片需回到编辑器重新生成。
+- **截图识别**　3.0 只接受公式输入和 LaTeX，暂不支持图片识别、旧版 MathType OLE 对象和任意自定义宏。
+- **记录存储位置**　草稿与最近 30 条使用记录保存在本机 `%LOCALAPPDATA%\QingFormulaRust`，与 2.0 分开存储。
 
-## 构建和第三方组件
+## 开发
 
-桌面端使用 C# 和 .NET 10，界面采用 MathLive 与 MathJax。参见[构建与验证说明](BUILD.md)和[第三方许可](src/licenses)。
+3.0 使用 Rust 实现窗口、Word/WPS 自动化、MathML 转 OMML、DOCX 生成、图片和剪贴板处理。保留 MathLive、MathJax 和本地网页编辑界面。
+
+[构建与测试](BUILD.md) · [第三方许可](licenses) · [2.0 历史版本](https://github.com/1813798502/QingFormula/releases/tag/v2.0.0)
+
