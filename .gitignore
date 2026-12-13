@@ -1,0 +1,13 @@
+**/bin/
+**/obj/
+/.vs/
+/build/
+/release/
+/WebView2/
+*.user
+*.suo
+*.zip
+*.cab
+*.nupkg
+*.log
+.env

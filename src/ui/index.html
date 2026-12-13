@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob:; connect-src 'self'">
+<title>轻公式</title>
+<link rel="stylesheet" href="style.css">
+<script src="config.js"></script>
+<script defer src="tex-svg.js"></script>
+<script defer src="mathlive.min.js"></script>
+<script defer src="editor.js"></script>
+<body>
+<header>
+ <div class="logo">∑</div><h1>轻公式</h1>
+ <span class="tag">离线编辑</span>
+ <div class="spacer"></div>
+ <button id="history"><i data-icon="clock"></i>最近使用</button>
+ <button id="pin" aria-pressed="false"><i data-icon="pin"></i>置顶</button>
+ <button id="help" title="使用帮助"><i data-icon="help"></i></button>
+</header>
+<main>
+ <section class="palette">
+  <nav id="tabs"></nav>
+  <div id="keys"></div>
+ </section>
+ <section class="card">
+  <div class="tools">
+   <b>公式编辑</b>
+   <button id="undo" title="撤销 (Ctrl+Z)"><i data-icon="undo"></i></button>
+   <button id="redo" title="重做 (Ctrl+Y)"><i data-icon="redo"></i></button>
+   <div class="spacer"></div>
+   <button id="minus" title="缩小预览">−</button><span id="zoom">100%</span><button id="plus" title="放大预览">+</button>
+   <button id="clear" title="清空公式"><i data-icon="trash"></i>清空</button>
+  </div>
+  <div class="stage">
+   <math-field id="field" math-virtual-keyboard-policy="manual" smart-fence="off" aria-label="可视化公式输入"></math-field>
+   <div id="hint">点击此处输入公式，或选择上方模板</div>
+  </div>
+  <div id="samples"><span>试一试</span></div>
+ </section>
+ <section class="source">
+  <div class="tools"><label for="tex">LaTeX</label><span class="sync">双向同步</span><div class="spacer"></div><button id="copy"><i data-icon="copy"></i>复制代码</button></div>
+  <textarea id="tex" spellcheck="false" placeholder="在这里粘贴 LaTeX，例如 \frac{a}{b}"></textarea>
+ </section>
+</main>
+<footer>
+ <div id="msg" role="status">Tab 跳到下一个空格　·　Ctrl + Enter 插入</div>
+ <div class="row">
+  <label for="target">插入到</label>
+  <select id="target"><option value="">选择软件</option><option value="word">Word</option><option value="wps">WPS 文字</option></select>
+  <select id="size" title="输出字号" aria-label="输出字号"></select>
+  <div class="spacer"></div>
+  <button id="export">导出 <i data-icon="down"></i></button>
+  <div id="menu" hidden><button id="docx">可编辑公式 · DOCX</button><button id="savepng">透明图片 · PNG</button></div>
+  <button id="png"><i data-icon="image"></i>复制高清图片</button>
+  <button id="insert"><i data-icon="enter"></i>插入公式</button>
+ </div>
+</footer>
+<dialog id="popup">
+ <div class="tools"><b id="title"></b><div class="spacer"></div><button id="close" aria-label="关闭">×</button></div>
+ <div id="content"></div>
+</dialog>
+</body></html>
