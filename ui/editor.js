@@ -152,6 +152,7 @@ const historyList=JSON.parse(localStorage.getItem('recent')||'[]');
 function notify(s,kind=''){ $('msg').textContent=s;$('msg').className=kind; }
 let targets={},manual=false;
 function normal(){
+ if(features.editing){notify('正在编辑 '+features.editing.doc+' 的原公式，核对后按 Ctrl + Enter 替换。','ok');return;}
  const id=$('target').value;
  const label=id==='wps'?'WPS 文字':'Word';
  if(id&&targets[id])notify('将插入 '+label+' · '+targets[id]+'　　Ctrl + Enter 插入'+(hotkey?'　·　Ctrl + Alt + Q 唤起':''));
@@ -205,9 +206,13 @@ $('history').onclick=()=>{
 $('help').onclick=()=>{
  const panel=popup('使用帮助');
  for(const text of [
+ '截图识别 · 按 Win + Shift + S 框选单个公式，在轻公式里按 Ctrl + V。可以在原图上拖动重新框选，核对 LaTeX 后点“放入编辑区”。识别在本机进行，请特别检查上下标、数字和括号。',
  '① 在 Word 或 WPS 文字里打开可编辑的 DOCX，单击需要放公式的位置，切回轻公式。'+(hotkey?'也可以按 Ctrl + Alt + Q 唤起窗口。':''),
  '② 选择模板，依次填写方框。按 Tab 跳到下一处，用方向键退出分式或上下标。也可以直接在下方粘贴 LaTeX。',
  '③ 在左下角选对软件和字号，确认该软件当前文档后按 Ctrl + Enter。插入的公式可直接在文档中修改。',
+ '截图识别　Ctrl + Alt + S 框选屏幕，Esc 取消。也可粘贴或选择图片。在“识别模型”里切换、下载和移除模型。',
+ '二次编辑　在文档中选中单个原生公式，点“读取选中公式”。修改后点“替换原公式”。如需保留原式另行插入，先点“退出替换”。',
+ '编号　默认关闭。开启后，在空白段落中插入，序号按成功写入的次数递增。移动或删除公式后可修改下一序号。',
  '演示文稿和表格可用“复制高清图片”，然后按 Ctrl + V。图片可回到最近使用中修改并重新生成。导出菜单也能保存 DOCX 或透明 PNG。',
  '编辑器支持常用数学 LaTeX。自定义宏和特殊环境可能无法转换，请核对结果。当前草稿和最近 30 条公式只保存在本机。'
  ]){const p=document.createElement('p');p.textContent=text;panel.append(p);}
@@ -245,7 +250,7 @@ async function renderPNG(latex,size){
   return canvas.toDataURL('image/png').split(',')[1];
  }finally{URL.revokeObjectURL(url);}
 }
-function lock(on){busy=on;for(const id of ['insert','copy','png','export'])$(id).disabled=on;}
+function lock(on){busy=on;for(const id of ['insert','copy','png','export','leaveEdit','readDoc'])$(id).disabled=on;features.refresh();}
 async function send(action){
  if(busy)return;
  last=unbox(tex.value);
@@ -254,6 +259,7 @@ async function send(action){
  try{
   const target=$('target').value;
   const request={action,latex:last,size:+$('size').value,target,expected:targets[target]};
+  features.prepare(request);
   if(action!=='copy'){
    notify('正在转换公式…');
    request.math=convert(last);
@@ -263,15 +269,18 @@ async function send(action){
  }catch(e){lock(false);notify(e.message,'error');}
 }
 host.addEventListener('message',({data})=>{
- hotkey=data.hotkey;
+ if(data.models||data.capture||data.snip)return;
+ if(typeof data.hotkey==='boolean')hotkey=data.hotkey;
  if(data.targets){
   targets=data;
-  if(!manual)$('target').value=data.word&&!data.wps?'word':data.wps&&!data.word?'wps':'';
+  if(!manual&&!features.editing)$('target').value=data.word&&!data.wps?'word':data.wps&&!data.word?'wps':'';
+  features.updateDoc();
   if(!busy)normal();
   return;
  }
+ if(features.result(data))return;
  if(!data.msg){normal();return;}
- lock(false);notify(data.msg,data.ok?'ok':'error');
+ lock(false);features.updateDoc();notify(data.msg,data.ok?'ok':'error');
  if(data.ok&&last){
   const i=historyList.indexOf(last);if(i>=0)historyList.splice(i,1);
   historyList.unshift(last);historyList.splice(30);
@@ -280,16 +289,16 @@ host.addEventListener('message',({data})=>{
 });
 for(const id of ['copy','insert','png','savepng','docx'])$(id).onclick=()=>send(id);
 window.addEventListener('keydown',e=>{
- if($('popup').open)return;
+ if(document.querySelector('dialog[open]'))return;
  if(e.key==='Escape')$('menu').hidden=true;
  if(e.ctrlKey&&e.key==='Enter'){e.preventDefault();e.stopPropagation();send('insert');}
 },true);
-MathJax.startup.promise.then(()=>{
+window.addEventListener('DOMContentLoaded',()=>MathJax.startup.promise.then(()=>{
  for(const name of Object.keys(palettes))button($('tabs'),name,()=>selectTab(name));
  selectTab('常用');
  for(const [name,code] of Object.entries(examples))button($('samples'),name,()=>replaceFormula(code));
  loadTex(localStorage.getItem('draft')||'');
  host.postMessage({action:'ready'});
  window.initialized=true;
-}).catch(e=>notify(e.message,'error'));
+}).catch(e=>notify(e.message,'error')));
 

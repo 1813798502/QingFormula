@@ -2,14 +2,18 @@
 
 在 Windows 上用模板或 LaTeX 输入公式，直接插入 Word 和 WPS 文字。文档里的公式使用原生数学格式（OMML），可以继续编辑。
 
-## 下载 3.0 Rust 版
+## 下载轻公式 3.1 · Windows 10 / 11 x64
 
-| Windows 10 / 11 x64 | 适用场景 |
+| [3.1 发布页](https://github.com/1813798502/QingFormula/releases/tag/v3.1.0) | 如何选择 |
 | --- | --- |
-| [轻量版 · 2.13 MiB](https://github.com/1813798502/QingFormula/releases/download/v3.0.0/QingFormula-3.0.0-Windows-x64-Lite.zip) | 电脑已有 Microsoft Edge WebView2 运行时，建议先选这个版本 |
-| [完整离线版 · 424 MiB](https://github.com/1813798502/QingFormula/releases/download/v3.0.0/QingFormula-3.0.0-Windows-x64-Offline.zip) | 内置固定版 WebView2，适合离线电脑，建议预留 1.5 GB 空间 |
+| [预装轻量模型版 · 34.9 MiB](https://github.com/1813798502/QingFormula/releases/download/v3.1.0/QingFormula-3.1.0-Windows-x64-WithLiteModel.zip) | 推荐。解压后即可离线识别公式 |
+| [按需下载版 · 5.0 MiB](https://github.com/1813798502/QingFormula/releases/download/v3.1.0/QingFormula-3.1.0-Windows-x64-OnDemand.zip) | 不含 OCR 权重，可先使用公式编辑器，需要识别时再下载 |
 
-两个版本的公式功能相同，无需安装 Rust、.NET 或 LaTeX。下载后请完整解压到本地硬盘，双击 **轻公式.exe**。保留同目录中的 DLL 和文件夹。GitHub 自动提供的 Source code 压缩包用于开发。
+两个版本均使用系统的 Microsoft Edge WebView2 运行时。解压到可写的本地文件夹，双击 **轻公式.exe**，保留同目录下的 DLL 和文件夹。无需安装 Rust、.NET、Python 或 LaTeX。
+
+按 Ctrl + Alt + S 框选并离线识别公式。可在“识别模型”中按需下载、导入、切换、移除和重新安装权重。轻量模式使用 [Pix2Text-MFR INT8](https://huggingface.co/allahurodrigues/pix2text-mfr-int8-kv)，高精度模式使用 [Pix2Text-MFR FP32](https://huggingface.co/breezedeus/pix2text-mfr)。自定义来源需要提供完全一致的权重。两种模式共用词表，识别结果请校对。
+
+在 Word 或 WPS 中选中一个原生公式，点击“读取选中公式”，修改后可替换原式。自动编号默认关闭，可选八种样式或自定义，开启后请在空白段落插入。详见[使用说明](使用说明.txt)。
 
 ## 第一次插入公式
 
@@ -26,15 +30,16 @@ x=\frac{-b\pm\sqrt{b^2-4ac}}{2a}
 
 ## 常见问题
 
-- **程序打不开**　请先确认压缩包已完整解压。若轻量版找不到 WebView2，请使用完整离线版。
+- **程序打不开**　请先确认压缩包已完整解压，并检查系统是否安装了 Microsoft Edge WebView2 运行时。
 - **连接不到文档**　关闭文档弹窗，单击正文再返回编辑器。也可导出 DOCX 后复制公式。直接插入需要办公软件支持 Windows 自动化接口。
 - **在 PPT 或表格中使用**　点击“复制高清图片”，或导出透明 PNG。图片需回到编辑器重新生成。
-- **截图识别**　3.0 只接受公式输入和 LaTeX，暂不支持图片识别、旧版 MathType OLE 对象和任意自定义宏。
+- **截图识别**　可直接粘贴图片，或者在“截图识别”中选择本机文件。一次框选一条印刷公式。旧版 MathType OLE 对象不支持直接回读。
+- **编号**　插入或导出成功后序号递增。编号为普通文本，移动或删除公式后可在编号设置里调整下一序号。
 - **记录存储位置**　草稿与最近 30 条使用记录保存在本机 `%LOCALAPPDATA%\QingFormulaRust`，与 2.0 分开存储。
 
 ## 开发
 
-3.0 使用 Rust 实现窗口、Word/WPS 自动化、MathML 转 OMML、DOCX 生成、图片和剪贴板处理。保留 MathLive、MathJax 和本地网页编辑界面。
+使用 Rust 实现窗口、Word/WPS 自动化、公式转换、DOCX 生成、截图和剪贴板处理。界面使用 MathLive、MathJax，识别使用本地 ONNX Runtime Web。
 
-[构建与测试](BUILD.md) · [第三方许可](licenses) · [2.0 历史版本](https://github.com/1813798502/QingFormula/releases/tag/v2.0.0)
+[构建与测试](BUILD.md) · [第三方许可](licenses) · [3.0 历史版本](https://github.com/1813798502/QingFormula/releases/tag/v3.0.0) · [2.0 历史版本](https://github.com/1813798502/QingFormula/releases/tag/v2.0.0)
 

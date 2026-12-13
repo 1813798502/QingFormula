@@ -7,6 +7,18 @@ use windows::{
 };
 
 pub struct App(IDispatch);
+struct Snapshot {
+    doc: windows::core::IUnknown,
+    name: String,
+    story: i32,
+    start: i32,
+    end: i32,
+    xml: String,
+}
+thread_local! {static ORIGINAL:std::cell::RefCell<Option<Snapshot>>=const{std::cell::RefCell::new(None)};}
+pub fn forget() {
+    ORIGINAL.with(|slot| slot.borrow_mut().take());
+}
 impl App {
     // COM Automation passes its positional arguments right to left.
     fn invoke(&self, name: &str, flags: DISPATCH_FLAGS, mut args: Vec<V>) -> Result<V> {
@@ -92,7 +104,70 @@ impl App {
     pub fn name(&self) -> Result<String> {
         self.child("ActiveDocument")?.string("Name")
     }
+    fn selected(&self) -> Result<(Snapshot, String)> {
+        let doc = self.child("ActiveDocument")?;
+        let sel = self.child("Selection")?;
+        let formulas = sel.child("OMaths")?;
+        ensure!(
+            formulas.int("Count")? == 1,
+            "请在文档中单击或选中一个原生公式。"
+        );
+        let item = Self(IDispatch::try_from(&formulas.invoke(
+            "Item",
+            DISPATCH_METHOD | DISPATCH_PROPERTYGET,
+            vec![1i32.into()],
+        )?)?);
+        let range = item.child("Range")?;
+        let start = range.int("Start")?;
+        let end = range.int("End")?;
+        ensure!(
+            start < end && sel.int("Start")? >= start && sel.int("End")? <= end,
+            "请只选择公式，不要包含周围正文或段落标记。"
+        );
+        let (latex, xml) = crate::readmath::parse(&range.string("WordOpenXML")?)?;
+        Ok((
+            Snapshot {
+                doc: doc.0.cast()?,
+                name: doc.string("FullName")?,
+                story: range.int("StoryType")?,
+                start,
+                end,
+                xml,
+            },
+            latex,
+        ))
+    }
+    pub fn read(&self) -> Result<String> {
+        ORIGINAL.with(|slot| slot.borrow_mut().take());
+        let (snapshot, latex) = self.selected()?;
+        ORIGINAL.with(|slot| *slot.borrow_mut() = Some(snapshot));
+        Ok(latex)
+    }
+    pub fn width(&self) -> i32 {
+        let measure = || -> Result<i32> {
+            let p = self.child("Selection")?.child("PageSetup")?;
+            let points = |k: &str| -> Result<f64> { Ok(f64::try_from(&p.get(k)?)?) };
+            Ok(
+                ((points("PageWidth")? - points("LeftMargin")? - points("RightMargin")?) * 20.)
+                    .round() as i32,
+            )
+        };
+        measure()
+            .ok()
+            .filter(|w| (2000..=40000).contains(w))
+            .unwrap_or(8306)
+    }
+    #[cfg(feature = "checks")]
     pub fn insert(&self, docx: &[u8], expected: &str) -> Result<String> {
+        self.write(docx, expected, false, None)
+    }
+    pub fn write(
+        &self,
+        docx: &[u8],
+        expected: &str,
+        replace: bool,
+        number: Option<&str>,
+    ) -> Result<String> {
         let mut tmp = tempfile::Builder::new()
             .prefix("QingFormula-")
             .suffix(".docx")
@@ -110,22 +185,52 @@ impl App {
             "当前文档为只读，请切换至可编辑文档。"
         );
         let sel = self.child("Selection")?;
-        let start = sel.int("Start")?;
-        ensure!(
-            start == sel.int("End")?,
-            "已选中内容，请单击插入位置，避免覆盖选区。"
-        );
-        ensure!(
-            sel.child("OMaths")?.int("Count")? == 0,
-            "请将光标移到已有公式之外。"
-        );
+        let (start, finish) = if replace {
+            ensure!(number.is_none(), "替换公式时保留原编号");
+            let (now, _) = self.selected()?;
+            ensure!(
+                ORIGINAL.with(
+                    |slot| slot.borrow().as_ref().is_some_and(|old| old.doc == now.doc
+                        && old.name == now.name
+                        && old.story == now.story
+                        && old.start == now.start
+                        && old.end == now.end
+                        && old.xml == now.xml)
+                ),
+                "原公式、文档或选区已改变，请重新读取。"
+            );
+            (now.start, now.end)
+        } else {
+            let start = sel.int("Start")?;
+            ensure!(
+                start == sel.int("End")?,
+                "已选中内容，请单击插入位置，避免覆盖选区。"
+            );
+            ensure!(
+                sel.child("OMaths")?.int("Count")? == 0,
+                "请将光标移到已有公式之外。"
+            );
+            if number.is_some() {
+                let para = sel.child("Paragraphs")?.child("First")?.child("Range")?;
+                ensure!(
+                    para.string("Text")? == "\r"
+                        && para.int("Start")? == start
+                        && para.int("End")? == start + 1,
+                    "编号公式请在单独的空白段落插入，以免改变正文排版。"
+                );
+            }
+            (start, start)
+        };
         let undo = self.child("UndoRecord").ok().filter(|u| {
             u.method("StartCustomRecord", vec!["插入轻公式".into()])
                 .is_ok()
         });
         let result = (|| -> Result<()> {
+            if replace {
+                sel.set_range(start, finish)?;
+            }
             ensure!(
-                self.name()? == name && sel.int("Start")? == start && sel.int("End")? == start,
+                self.name()? == name && sel.int("Start")? == start && sel.int("End")? == finish,
                 "插入位置发生变化，请重试。"
             );
             sel.method("InsertFile", vec![path.to_string_lossy().as_ref().into()])?;
@@ -146,6 +251,11 @@ impl App {
                 .child("Range")?
                 .int("End")?;
             // Remove only the paragraph mark contributed by InsertFile.
+            let last = if let Some(label) = number {
+                last + 1 + label.encode_utf16().count() as i32
+            } else {
+                last
+            };
             if end == last + 1 && last > start {
                 range.set_range(last, end)?;
                 if range.string("Text")? == "\r" {
@@ -162,12 +272,32 @@ impl App {
                     }
                 }
             }
+            if let Some(label) = number {
+                range.set_range(start, last)?;
+                ensure!(
+                    range.string("Text")?.ends_with(label),
+                    "请核对插入的编号，必要时撤销。"
+                );
+                let fmt = range.child("ParagraphFormat")?;
+                for key in ["Alignment", "LeftIndent", "RightIndent", "FirstLineIndent"] {
+                    fmt.invoke(key, DISPATCH_PROPERTYPUT, vec![0i32.into()])?;
+                }
+                let stops = fmt.child("TabStops")?;
+                stops.method("ClearAll", vec![])?;
+                let pts = self.width() as f32 / 20.;
+                for (pos, align) in [(pts / 2., 1i32), (pts, 2i32)] {
+                    stops.method("Add", vec![pos.into(), align.into(), 0i32.into()])?;
+                }
+            }
             Ok(())
         })();
         if let Some(u) = undo {
             let _ = u.method("EndCustomRecord", vec![]);
         }
         result?;
+        if replace {
+            ORIGINAL.with(|slot| slot.borrow_mut().take());
+        }
         Ok(name)
     }
 }
@@ -218,6 +348,67 @@ pub fn verify(wps: bool, docs: &[Vec<u8>]) -> Result<String> {
         for tag in ["<m:f>", "<m:m>", "<m:rad>", "<m:nary>"] {
             ensure!(xml.contains(tag), "Missing {tag}");
         }
+        let item = |i: i32| -> Result<App> {
+            Ok(App(IDispatch::try_from(&d.child("OMaths")?.invoke(
+                "Item",
+                DISPATCH_METHOD | DISPATCH_PROPERTYGET,
+                vec![i.into()],
+            )?)?)
+            .child("Range")?)
+        };
+        item(1)?.method("Select", vec![])?;
+        let original = app.read().context("read first")?;
+        ensure!(original.contains(r"\frac"), "expected fraction {original}");
+        item(2)?.method("Select", vec![])?;
+        ensure!(
+            app.write(&docs[1], &name, true, None).is_err(),
+            "wrong selection replaced"
+        );
+        item(1)?.method("Select", vec![])?;
+        app.write(&docs[1], &name, true, None).context("replace")?;
+        item(1)?.method("Select", vec![])?;
+        ensure!(app.read()?.contains(r"\int"), "replacement incorrect");
+        let txt = d.child("Content")?.string("Text")?;
+        ensure!(
+            txt.starts_with('A')
+                && txt.ends_with("B\r")
+                && d.child("OMaths")?.int("Count")? == 5
+                && d.child("Paragraphs")?.int("Count")? == 1,
+            "replace damaged surroundings"
+        );
+        println!("PASS read, stale selection and replace");
+        let end = d.child("Content")?.int("End")? - 1;
+        range.set_range(end, end)?;
+        range.method("Select", vec![])?;
+        app.child("Selection")?.method("TypeParagraph", vec![])?;
+        let numbered = crate::math::with_number(
+            r#"<math xmlns="http://www.w3.org/1998/Math/MathML"><mi>x</mi></math>"#,
+            12,
+            Some("（2-1）"),
+            app.width(),
+        )?;
+        app.write(&numbered, &name, false, Some("（2-1）"))
+            .context("numbering")?;
+        let text = d.child("Content")?.string("Text")?;
+        ensure!(
+            text.ends_with("（2-1）\r") && d.child("Paragraphs")?.int("Count")? == 2,
+            "numbering paragraphs: {text:?}"
+        );
+        let xml = d.child("Content")?.string("WordOpenXML")?;
+        ensure!(
+            xml.contains("w:val=\"center\"") && xml.contains("w:val=\"right\""),
+            "numbering tabs"
+        );
+        println!("PASS numbered equation");
+        item(6)?.method("Select", vec![])?;
+        app.read()?;
+        app.write(&docs[0], &name, true, None)?;
+        ensure!(
+            d.child("Content")?.string("Text")?.ends_with("（2-1）\r")
+                && d.child("Paragraphs")?.int("Count")? == 2,
+            "replace damaged number"
+        );
+        println!("PASS preserved label after re-edit");
         Ok(format!(
             "{} editable, one paragraph, text & selection protected",
             docs.len()

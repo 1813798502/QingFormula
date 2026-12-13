@@ -12,3 +12,6 @@
 *.log
 .env
 /target/
+/ui/ocr/lite/
+/ui/ocr/full/
+*.part

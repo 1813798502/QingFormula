@@ -2,18 +2,26 @@
 <html lang="zh-CN">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob:; connect-src 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob:; connect-src 'self'">
 <title>轻公式</title>
+<link rel="icon" href="data:,">
 <link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="recognize.css">
+<link rel="stylesheet" href="features.css">
 <script src="config.js"></script>
 <script defer src="tex-svg.js"></script>
 <script defer src="mathlive.min.js"></script>
 <script defer src="editor.js"></script>
+<script defer src="features.js"></script>
+<script defer src="compare.js"></script>
+<script defer src="recognize.js"></script>
 <body>
 <header>
  <div class="logo">∑</div><h1>轻公式</h1>
- <span class="tag">3.0 · Rust</span>
+ <span class="tag">3.1</span>
  <div class="spacer"></div>
+ <button id="readImage" title="截图后可直接按 Ctrl + V"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M3 8V3h5m8 0h5v5M3 16v5h5m8 0h5v-5M7 8h10M9 16l3-8m1 0-1 6q0 3 4 1"/></svg>截图识别</button>
+ <button id="modelsBtn">识别模型</button>
  <button id="history"><i data-icon="clock"></i>最近使用</button>
  <button id="pin" aria-pressed="false"><i data-icon="pin"></i>置顶</button>
  <button id="help" title="使用帮助"><i data-icon="help"></i></button>
@@ -28,13 +36,15 @@
    <b>公式编辑</b>
    <button id="undo" title="撤销 (Ctrl+Z)"><i data-icon="undo"></i></button>
    <button id="redo" title="重做 (Ctrl+Y)"><i data-icon="redo"></i></button>
+   <button id="readDoc" title="在 Word 或 WPS 中单击一个公式，然后读取">读取选中公式</button>
+   <button id="leaveEdit" hidden>退出替换</button>
    <div class="spacer"></div>
    <button id="minus" title="缩小预览">−</button><span id="zoom">100%</span><button id="plus" title="放大预览">+</button>
    <button id="clear" title="清空公式"><i data-icon="trash"></i>清空</button>
   </div>
   <div class="stage">
    <math-field id="field" math-virtual-keyboard-policy="manual" smart-fence="off" aria-label="可视化公式输入"></math-field>
-   <div id="hint">点击此处输入公式，或选择上方模板</div>
+   <div id="hint">输入公式，或按 Ctrl + V 粘贴公式截图</div>
   </div>
   <div id="samples"><span>试一试</span></div>
  </section>
@@ -49,6 +59,7 @@
   <label for="target">插入到</label>
   <select id="target"><option value="">选择软件</option><option value="word">Word</option><option value="wps">WPS 文字</option></select>
   <select id="size" title="输出字号" aria-label="输出字号"></select>
+  <button id="numberBtn" aria-label="公式编号设置">编号 · 关</button>
   <div class="spacer"></div>
   <button id="export">导出 <i data-icon="down"></i></button>
   <div id="menu" hidden><button id="docx">可编辑公式 · DOCX</button><button id="savepng">透明图片 · PNG</button></div>
@@ -59,5 +70,55 @@
 <dialog id="popup">
  <div class="tools"><b id="title"></b><div class="spacer"></div><button id="close" aria-label="关闭">×</button></div>
  <div id="content"></div>
+</dialog>
+<dialog id="numbers" class="settings">
+ <div class="tools"><b>公式编号</b><div class="spacer"></div><button data-close>×</button></div>
+ <label class="switch"><input type="checkbox" id="numOn">自动编号</label>
+ <fieldset id="numFields">
+  <label>编号样式<select id="numStyle"></select></label>
+  <label id="numPatternRow">自定义格式<input id="numPattern" maxlength="26" value="式（{章}-{序}）"></label>
+  <small id="numTip">用 {序} 表示序号，{章} 表示章号。</small>
+  <label id="chapterRow">章号<input type="number" min="1" max="9999" id="numChapter"></label>
+  <label>下一序号<input type="number" min="1" max="999999" id="numNext"></label>
+ </fieldset>
+ <div class="paper"><span></span><i>𝑥² + 𝑦² = 𝑧²</i><span id="numPreview"></span></div>
+ <p>编号公式请在空白段落插入。成功后序号加一，可随时修改。替换已有公式时保留原编号。</p>
+ <div class="actions"><button data-close>取消</button><button class="primary" id="saveNumber">保存</button></div>
+</dialog>
+<dialog id="models" class="settings">
+ <div class="tools"><b>识别模型</b><span class="tag">本机运行</span><div class="spacer"></div><button data-close>×</button></div>
+ <p>仅下载模型时联网，图片在本机处理。下载校验并加载成功后自动切换。</p>
+ <div id="modelRows"></div>
+ <label>下载来源<select id="modelSource"><option value="auto">自动 · 国内镜像优先</option><option value="official">Hugging Face 原站</option><option value="custom">自定义 HTTPS 目录</option><option value="local">从本地文件导入</option></select></label>
+ <small id="localTip" hidden>把同一版本的全部权重放在一个文件夹内，点击“导入并启用”选择其中的 encoder 文件。</small>
+ <div id="customRow" hidden><input id="customUrl" type="url" placeholder="https://example.org/models/pix2text/" spellcheck="false">
+ <small>填写对应模型的权重目录，程序会拼接原文件名并核对 SHA-256。仅支持下列两个版本的原始权重。</small></div>
+ <details><summary>查看内置链接和文件名</summary><div id="links"></div></details>
+ <div id="transfer" hidden><progress id="meter"></progress><button id="cancelJob">取消下载</button></div>
+ <p id="modelMsg" role="status"></p>
+ <div class="actions"><button class="primary" data-close>完成</button></div>
+</dialog>
+<dialog id="recognition" aria-labelledby="ocrTitle">
+ <div class="tools"><b id="ocrTitle">截图识别</b><button id="ocrModel" class="tag">识别模型</button><div class="spacer"></div><button id="snip">框选屏幕</button><button id="ocrClose" aria-label="关闭截图识别">×</button></div>
+ <div class="ocrBody">
+  <input type="file" id="ocrInput" accept="image/png,image/jpeg,image/webp,image/bmp" hidden>
+  <div id="ocrArea">
+   <div id="ocrEmpty">
+    <strong>粘贴或拖入单个公式截图</strong>
+    <span id="snipTip">按 Ctrl + Alt + S 直接框选，或按 Ctrl + V 粘贴</span>
+    <button id="pickFirst">从电脑选择图片</button>
+   </div>
+   <div id="ocrPhoto" hidden><canvas id="ocrCanvas"></canvas><div id="ocrBox" hidden></div></div>
+  </div>
+  <div id="ocrBar" hidden><span>在原图上拖动，框选要识别的公式</span><div class="spacer"></div><button id="ocrReset">整张图</button><button id="ocrFile">换图</button><button id="ocrRetry">重新识别</button></div>
+  <div id="ocrStatus" role="status" aria-live="polite">推荐白底、清晰的印刷公式。整页或多行内容请先框选。</div>
+  <div id="ocrResult" hidden>
+   <div id="ocrView" aria-label="公式预览"></div>
+   <div id="ocrOptions" hidden aria-label="其他识别结果"></div>
+   <label for="ocrTex">LaTeX · 可直接校对</label>
+   <textarea id="ocrTex" spellcheck="false" rows="2"></textarea>
+  </div>
+  <div id="ocrFoot"><span id="ocrNote">校对后再放入编辑区，图片不会保存。</span><div class="spacer"></div><button id="ocrCancel">取消</button><button id="ocrUse" disabled>放入编辑区</button></div>
+ </div>
 </dialog>
 </body></html>

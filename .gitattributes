@@ -3,3 +3,6 @@
 *.ico binary
 *.min.js -text
 tex-svg.js -text
+*.wasm binary
+ui/ocr/tokenizer.json -text
+ui/ocr/ort-loader.js -text

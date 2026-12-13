@@ -2,6 +2,7 @@
  try{
   for(let i=0;!window.initialized&&i<150;i++)await new Promise(resolve=>setTimeout(resolve,50));
   if(!window.initialized)throw Error('UI did not initialize');
+  if(typeof checkModels==='function')await checkModels(false);
   const templates=[];
   for(const name of Object.keys(palettes)){
     selectTab(name);

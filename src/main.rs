@@ -1,10 +1,13 @@
 #![cfg_attr(not(feature = "checks"), windows_subsystem = "windows")]
+mod capture;
 #[cfg(feature = "checks")]
 mod checks;
 mod desktop;
 mod math;
+mod models;
 mod office;
 mod output;
+mod readmath;
 use anyhow::{bail, Context, Result};
 use serde_json::{json, Value};
 use windows::{
@@ -21,6 +24,12 @@ fn handle(hwnd: HWND, req: &Value, hotkey: bool) -> Result<Value> {
         .and_then(|n| u32::try_from(n).ok())
         .unwrap_or(12);
     Ok(match action {
+        "capture" => match capture::start(hwnd) {
+            Ok(image) => json!({"capture":true,"image":image}),
+            Err(e) => json!({"capture":true,"error":format!("{e:#}")}),
+        },
+        "modelList" | "modelInstall" | "modelRemove" | "modelCancel" => models::handle(hwnd, req)
+            .unwrap_or_else(|e| json!({"models":true,"error":format!("{e:#}")})),
         "ready" => {
             let current = |wps| office::App::connect(wps).and_then(|a| a.name()).ok();
             json!({"targets":true,"word":current(false),"wps":current(true),"hotkey":hotkey})
@@ -58,11 +67,12 @@ fn handle(hwnd: HWND, req: &Value, hotkey: bool) -> Result<Value> {
                 ok("已导出透明 PNG")
             }
         }
-        "docx" | "insert" => {
-            let bytes = math::docx(field("math")?, size)?;
+        "docx" | "insert" | "read" | "replace" => {
+            let number = req["number"].as_str();
             if action == "docx" {
+                let bytes = math::with_number(field("math")?, size, number, 8306)?;
                 output::save(hwnd, "docx", &bytes)?;
-                ok("已导出可编辑 DOCX")
+                json!({"ok":true,"msg":"已导出可编辑 DOCX","numbered":number.is_some()})
             } else {
                 let wps = match field("target")? {
                     "wps" => true,
@@ -70,13 +80,29 @@ fn handle(hwnd: HWND, req: &Value, hotkey: bool) -> Result<Value> {
                     _ => bail!("请在左下角选择 Word 或 WPS 文字。"),
                 };
                 let app = office::App::connect(wps)?;
-                let name = app.insert(
+                if action == "read" {
+                    let doc = app.name()?;
+                    anyhow::ensure!(doc == field("expected")?, "文档已切换，请重新读取");
+                    return Ok(json!({"read":app.read()?,"doc":doc,"target":field("target")?}));
+                }
+                let bytes = if number.is_some() {
+                    math::with_number(field("math")?, size, number, app.width())?
+                } else {
+                    math::docx(field("math")?, size)?
+                };
+                let name = app.write(
                     &bytes,
                     req["expected"]
                         .as_str()
                         .context("请切回文档单击插入位置，再返回轻公式。")?,
+                    action == "replace",
+                    number,
                 )?;
-                ok(&format!("已插入 {name}，可在文档中直接编辑"))
+                if action == "replace" {
+                    json!({"msg":format!("已替换 {name} 中的原公式"),"ok":true,"replaced":true})
+                } else {
+                    json!({"msg":format!("已插入 {name}，可在文档中直接编辑"),"ok":true,"numbered":number.is_some()})
+                }
             }
         }
         _ => bail!("未识别的操作"),
@@ -94,7 +120,7 @@ fn main() {
             MessageBoxW(
                 None,
                 &HSTRING::from(msg),
-                w!("轻公式 3.0"),
+                w!("轻公式 3.1"),
                 MB_OK | MB_ICONERROR,
             );
         }

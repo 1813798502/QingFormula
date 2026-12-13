@@ -1,4 +1,4 @@
-# 构建轻公式 3.0
+# 构建轻公式 3.1
 
 本项目在 Windows x64 使用 Rust GNU 工具链、MinGW-w64、PowerShell 7 构建。请将 x86_64-w64-mingw32-gcc 和 windres 加到 PATH。建议编译工具链和 CARGO_TARGET_DIR 使用纯英文路径，避免 GNU 链接器解析路径失败。
 
@@ -8,13 +8,17 @@
 rustup toolchain install stable-x86_64-pc-windows-gnu
 rustup override set stable-x86_64-pc-windows-gnu
 cargo test --locked --release
-.\tools\build.ps1 -Output release
-.\release\轻公式.exe
+.\tools\build.ps1 -Output build\QingFormula-3.1
+.\build\QingFormula-3.1\轻公式.exe
 ```
 
 构建脚本会把 x64 WebView2Loader.dll、编辑器资源和第三方许可复制到输出目录。仅复制 cargo build 产生的可执行文件无法运行。
 
-## 完整离线包
+## 按需下载包与预装轻量包
+
+默认构建仅提供运行所需的 ONNX Runtime Web、词表和模型管理界面。启动后可下载模型。若要同时生成预装轻量版，把已下载的三个轻量 ONNX 文件放到 build\QingFormula-3.1\ui\ocr\lite。运行 python tools/package31.py，脚本会校验权重并打包。Windows x64 需要 Microsoft Edge WebView2 运行时。
+
+## 3.0 历史完整离线包
 
 从[微软官方下载页](https://developer.microsoft.com/microsoft-edge/webview2/)获取 Fixed Version x64 CAB，解包后定位到包含 msedgewebview2.exe 的目录。先完成上一节的轻量版构建，再将固定运行时的路径作为参数传给打包脚本。该脚本使用 Python 3 标准库，同时生成两种 ZIP 并逐个比对文件。
 
@@ -23,6 +27,8 @@ python tools/package.py "D:\WebView2"
 ```
 
 ## 本地验证
+
+可选模型测试需要在 build\checks\ui\ocr 下准备 lite 和 full 两套权重，并在构建前设置 $env:CHECK_MODELS='1'。执行 cargo test --locked --release -- --include-ignored 同时验证本地导入。桌面自检使用独立配置，截图窗口自动取消，裁剪测试使用合成位图。
 
 ```powershell
 .\tools\build.ps1 -Checks

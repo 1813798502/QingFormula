@@ -21,6 +21,10 @@ foreach($folder in 'ui','licenses'){
 }
 if($Checks){
   Copy-Item tools\checks.js (Join-Path $out 'ui\checks.js') -Force
+  if($env:CHECK_MODELS -eq '1'){
+    $src=(Get-Content -Raw tools\check-models.js)+[Environment]::NewLine+(Get-Content -Raw tools\checks.js)
+    [IO.File]::WriteAllText((Join-Path $out 'ui\checks.js'),$src)
+  }
   $html=Join-Path $out 'ui\index.html'
   $text=[IO.File]::ReadAllText($html).Replace('</body>','<script defer src="checks.js"></script></body>')
   [IO.File]::WriteAllText($html,$text)

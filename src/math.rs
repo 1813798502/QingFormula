@@ -218,7 +218,19 @@ pub fn document_xml(input: &str, pt: u32) -> Result<String> {
     ))
 }
 pub fn docx(input: &str, pt: u32) -> Result<Vec<u8>> {
-    let document = document_xml(input, pt)?;
+    with_number(input, pt, None, 8306)
+}
+pub fn with_number(input: &str, pt: u32, number: Option<&str>, width: i32) -> Result<Vec<u8>> {
+    let mut document = document_xml(input, pt)?;
+    if let Some(label) = number {
+        ensure!(
+            !label.is_empty() && label.chars().count() <= 40 && !label.contains(char::is_control),
+            "编号格式不正确"
+        );
+        let mid = width / 2;
+        document=document.replace("<w:p>",&format!(r#"<w:p><w:pPr><w:tabs><w:tab w:val="center" w:pos="{mid}"/><w:tab w:val="right" w:pos="{width}"/></w:tabs><w:ind w:left="0" w:right="0" w:firstLine="0"/><w:jc w:val="left"/></w:pPr><w:r><w:tab/></w:r>"#))
+            .replace("</w:p>",&format!(r#"<w:r><w:tab/><w:t>{}</w:t></w:r></w:p>"#,xml(label)));
+    }
     let mut zip = ZipWriter::new(Cursor::new(Vec::new()));
     for (name, body) in [
         ("[Content_Types].xml", TYPES),
@@ -280,6 +292,25 @@ mod tests {
             12
         )
         .is_err());
+    }
+    #[test]
+    fn optional_number_escapes_label_and_uses_page_width() {
+        let input = wrap("<mi>x</mi>");
+        let bytes = with_number(&input, 12, Some("A&B（2-1）"), 9000).unwrap();
+        let mut z = zip::ZipArchive::new(Cursor::new(bytes)).unwrap();
+        let mut xml = String::new();
+        z.by_name("word/document.xml")
+            .unwrap()
+            .read_to_string(&mut xml)
+            .unwrap();
+        Document::parse(&xml).unwrap();
+        assert!(
+            xml.contains(r#"w:val="center" w:pos="4500""#)
+                && xml.contains(r#"w:val="right" w:pos="9000""#)
+                && xml.contains("A&amp;B（2-1）")
+        );
+        assert!(!document_xml(&input, 12).unwrap().contains("<w:tab"));
+        assert!(with_number(&input, 12, Some("bad\nlabel"), 9000).is_err());
     }
     #[test]
     fn package_contains_editable_math() {

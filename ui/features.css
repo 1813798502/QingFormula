@@ -1,0 +1,34 @@
+[hidden]{display:none!important}
+#readDoc,#leaveEdit,#snip,#ocrModel{color:var(--dark);background:var(--faint);padding:0 10px;margin-left:6px}
+#ocrModel{font-size:12px;min-height:26px}
+#numberBtn{max-width:130px;display:block;text-overflow:ellipsis;overflow:hidden}
+#numberBtn[aria-pressed=true]{border-color:#87cbbd;background:var(--faint)}
+.settings{width:min(515px,92vw);padding:18px 22px 20px;max-height:91vh}
+.settings .tools{padding:0 0 10px}
+.settings .tools b{font-size:17px}
+.settings .tools button{font-size:21px}
+.settings .actions,#transfer,.modelRow,.settings label{display:flex;align-items:center;gap:8px}
+.settings .actions{justify-content:flex-end;margin-top:14px}
+.settings button:not(.tools button){border:1px solid var(--line);font-size:13px}
+.settings button.primary{background:var(--brand);color:white;padding:0 17px}
+.settings p,.settings small{font-size:13px;line-height:1.7;color:var(--dim);margin:6px 0;display:block}
+.settings fieldset{padding:0;margin:0;border:0}
+.settings fieldset:disabled{opacity:.5}
+.settings label{margin:12px 0;justify-content:space-between}
+.settings label.switch{justify-content:flex-start}
+.settings input,.settings select{font:inherit;border:1px solid #ccdadc;border-radius:6px;background:white;padding:7px 10px;width:68%;accent-color:var(--brand)}
+.settings input[type=checkbox]{width:17px;height:17px;margin:0}
+.settings #customUrl{width:100%}
+.settings summary{font-size:13px;color:var(--dark);cursor:pointer;margin:10px 0}
+#links p{user-select:text;white-space:pre-wrap;overflow-wrap:anywhere;font:12px/1.65 Consolas,monospace}
+#meter{accent-color:var(--brand);flex:1}
+.modelRow{padding:12px 10px 12px 14px;margin:10px 0;gap:6px}
+.modelRow div{flex:1}
+.modelRow small{font-size:12px;margin:4px 0 0}
+.modelRow.activeModel{background:#f1fbf7;color:var(--dark);border-color:#9bd3c5}
+#modelMsg{color:var(--dark);user-select:text}
+#modelMsg.bad{color:#ac411d}
+.paper{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;background:#f6f9fa;padding:20px 14px;border-radius:8px;margin:12px 0;font:20px Cambria,serif}
+#numPreview{font:15px "Segoe UI";text-align:right;overflow-wrap:anywhere}
+@media(max-width:845px){header{padding:0 10px;gap:2px}header button{padding:0 6px}.row{gap:5px}.row button,.row select,#insert{padding:0 7px}#numberBtn{max-width:93px}}
+@media(max-width:740px){.row>label,#png i,#insert i,#history i{display:none}footer{padding-inline:12px}}

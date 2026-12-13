@@ -26,6 +26,7 @@ thread_local! {
     static CONTROL:RefCell<Option<ICoreWebView2Controller>>=const{RefCell::new(None)};
     static MESSAGES:RefCell<VecDeque<String>>=const{RefCell::new(VecDeque::new())};
     static SHORTCUT:Cell<bool>=const{Cell::new(false)};
+    static SNIP:Cell<bool>=const{Cell::new(false)};
 }
 
 fn controller() -> Option<ICoreWebView2Controller> {
@@ -60,6 +61,13 @@ unsafe extern "system" fn window(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -
                 let _ = c.MoveFocus(COREWEBVIEW2_MOVE_FOCUS_REASON_PROGRAMMATIC);
             }
         }
+        WM_HOTKEY if wp.0 == 754 => {
+            if let Some(c) = controller() {
+                if let Ok(view) = c.CoreWebView2() {
+                    let _ = view.PostWebMessageAsJson(w!("{\"snip\":true}"));
+                }
+            }
+        }
         WM_HOTKEY if wp.0 == 753 => {
             if IsIconic(hwnd).as_bool() {
                 let _ = ShowWindow(hwnd, SW_RESTORE);
@@ -80,6 +88,11 @@ unsafe extern "system" fn window(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -
             }
         }
         WM_DESTROY => {
+            crate::models::shutdown();
+            crate::office::forget();
+            if SNIP.get() {
+                let _ = UnregisterHotKey(Some(hwnd), 754);
+            }
             if SHORTCUT.with(Cell::get) {
                 let _ = UnregisterHotKey(Some(hwnd), 753);
             }
@@ -98,8 +111,13 @@ fn process(hwnd: HWND, raw: &str, hotkey: bool) -> Result<Value> {
     ensure!(raw.len() < 36_000_000, "请求过大");
     let req: Value = serde_json::from_str(raw)?;
     #[cfg(feature = "checks")]
+    if req["action"] == "log" {
+        println!("CHECK {}", req["text"].as_str().unwrap_or(""));
+        return Ok(Value::Null);
+    }
+    #[cfg(feature = "checks")]
     if req["action"] == "verify" {
-        let outcome = crate::checks::run(&req);
+        let outcome = crate::capture::verify(hwnd).and_then(|_| crate::checks::run(&req));
         if let Err(ref e) = outcome {
             eprintln!("FAILED {e:#}");
             std::process::exit(1);
@@ -109,7 +127,11 @@ fn process(hwnd: HWND, raw: &str, hotkey: bool) -> Result<Value> {
         }
         return Ok(Value::Null);
     }
-    crate::handle(hwnd, &req, hotkey)
+    let mut reply = crate::handle(hwnd, &req, hotkey)?;
+    if reply["targets"] == true {
+        reply["snipKey"] = json!(SNIP.get());
+    }
+    Ok(reply)
 }
 
 fn create_controller(
@@ -263,7 +285,7 @@ pub fn run() -> Result<()> {
         let hwnd = CreateWindowExW(
             Default::default(),
             class.lpszClassName,
-            w!("轻公式 3.0  ·  Rust"),
+            w!("轻公式 3.1  ·  Rust"),
             WS_OVERLAPPEDWINDOW,
             (sw - width) / 2,
             ((sh - height) / 2 - 20).max(0),
@@ -283,6 +305,15 @@ pub fn run() -> Result<()> {
         };
         CONTROL.with(|s| *s.borrow_mut() = Some(c.clone()));
         if !cfg!(feature = "checks") {
+            SNIP.set(
+                RegisterHotKey(
+                    Some(hwnd),
+                    754,
+                    MOD_CONTROL | MOD_ALT | MOD_NOREPEAT,
+                    b'S' as u32,
+                )
+                .is_ok(),
+            );
             SHORTCUT.with(|s| {
                 s.set(
                     RegisterHotKey(
