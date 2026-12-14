@@ -35,5 +35,8 @@ if($Runtime){
    Copy-Item (Join-Path $Runtime '*') -Destination $dest.FullName -Recurse -Force
 }
 if(Test-Path '使用说明.txt'){ Copy-Item '使用说明.txt' -Destination $out -Force }
+if(!$Checks){
+  & "$PSScriptRoot\build-ribbon.ps1" -Output $out
+}
 Write-Output $out
 

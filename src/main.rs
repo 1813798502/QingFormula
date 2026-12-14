@@ -125,7 +125,7 @@ fn main() {
             MessageBoxW(
                 None,
                 &HSTRING::from(msg),
-                w!("轻公式 3.2"),
+                w!("轻公式 3.3"),
                 MB_OK | MB_ICONERROR,
             );
         }

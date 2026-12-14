@@ -1,0 +1,18 @@
+<customUI xmlns="http://schemas.microsoft.com/office/2006/01/customui">
+  <ribbon><tabs>
+    <tab id="qfTab" label="轻公式">
+      <group id="qfEdit" label="公式编辑">
+        <button id="qfOpen" label="打开轻公式" size="large" imageMso="EquationInsertNew" onAction="Open" screentip="打开轻公式" supertip="编辑或插入可编辑公式"/>
+        <button id="qfRead" label="读取公式" size="large" imageMso="FileOpen" onAction="Read" screentip="读取公式" supertip="读取光标处的原生公式"/>
+        <button id="qfCapture" label="截图识别" size="large" imageMso="ScreenClipping" onAction="Capture" screentip="截图识别" supertip="框选屏幕上的公式并在本机识别"/>
+        <button id="qfMini" label="迷你窗口" size="large" imageMso="ZoomOnePage" onAction="Mini" screentip="迷你窗口" supertip="以置顶小窗口编辑"/>
+      </group>
+      <group id="qfPaper" label="论文排版">
+        <button id="qfNumber" label="公式编号" size="large" imageMso="Numbering" onAction="Number" screentip="公式编号" supertip="设置章节、格式和起始编号"/>
+        <button id="qfReference" label="交叉引用" size="large" imageMso="CrossReferenceInsert" onAction="Reference" screentip="交叉引用" supertip="查看、标记和引用公式"/>
+        <button id="qfStyle" label="公式样式" size="large" imageMso="FontDialog" onAction="Style" screentip="公式样式" supertip="设置数学字体、字号和颜色"/>
+        <button id="qfBatch" label="批量统一" size="large" imageMso="FormatPainter" onAction="Batch" screentip="批量统一" supertip="预览当前文档的公式数量，确认后统一格式"/>
+      </group>
+    </tab>
+  </tabs></ribbon>
+</customUI>

@@ -1,15 +1,20 @@
-# 轻公式 3.2 的可选功能区原型
+# 轻公式 3.3 功能区
 
-这份源码演示如何从功能区唤起桌面程序。它不接收文档内容，不创建后台服务，也不会自行加载。两个原型都需要在目标电脑上单独部署和联调。日常使用不依赖这些文件。
+在 Windows 桌面版 Word 或 WPS 文字中使用。在本地可写的固定目录解压完整包，双击“功能区管理.exe”点“是”。保存工作并重新打开办公软件。如果移动了目录，在新位置重新执行安装。点“否”移除功能区注册，点“取消”保持原状。编辑器、历史记录、模型和文档不受卸载影响。
 
-## Word 桌面版
+| 分组 | 按钮 | 用法 |
+| --- | --- | --- |
+| 公式编辑 | 打开轻公式、迷你窗口 | 复用已开启的 3.3 窗口并切换显示模式 |
+| 公式编辑 | 读取公式 | 将光标放在原生公式内，然后点击。覆盖不同草稿前会提示 |
+| 公式编辑 | 截图识别 | 框选单条公式，按 Esc 取消 |
+| 论文排版 | 公式编号、公式样式 | 选择编号规则或字体、字号和颜色 |
+| 论文排版 | 交叉引用、批量统一 | 打开相应的论文工具。批量修改前再次确认 |
 
-Word 目录下的 QingFormula.bas 提供手动运行的 ShowQingFormula 宏。它通过窗口标题激活已运行的 3.2，程序未启动时仅提示。最小验证方法是在允许 VBA 的临时模板中导入模块，按 Word 的[自定义功能区说明](https://support.microsoft.com/zh-cn/word/customize-the-ribbon-in-word)将该宏加入自定义组。也可以由模板开发者在单独的签名模板内嵌入 customUI.xml 并绑定 ShowQingFormulaRibbon。卸载时移除该自定义组与临时模板。
+按钮根据发起进程选择 Word 或 WPS。多个同类进程同时运行时，宿主自动化接口可能指向另一窗口，请核对编辑器底部的文档名。若已有模态对话框或待替换的公式，请先完成当前操作。
 
-[AppActivate 的窗口行为](https://learn.microsoft.com/en-us/office/vba/language/reference/user-interface-help/appactivate-statement)受原有窗口状态影响，测试时让窗口保持展开。若单位禁用宏，可评估[微软的 Word 加载项命令](https://learn.microsoft.com/en-us/samples/officedev/office-add-in-samples/word-add-in-commands/)，无需降低宏安全性。
+## 部署和诊断
 
-## WPS 文字
-
-WPS 目录是 JavaScript 加载项的最小源码。按[官方加载项结构](https://open.wps.cn/documents/app-integration-dev/wps365/client/wpsoffice/wps-integration-mode/wps-addin-development/wps-addin-development-instructions)在隔离开发环境中载入 ribbon.xml 与 main.js。在 main.js 的 qingPath 填写可信本地路径，例如 "D:\\Apps\\QingFormula\\轻公式.exe"。按钮仅在点击后调用 [OAAssist.ShellExecute](https://open.wps.cn/documents/app-integration-dev/wps365/client/wpsoffice/jsapi/addin-api/OAAssist/member/ShellExecute)，使用 --activate 请求复用已打开的窗口。未配置或不支持时不会启动进程。测试完从加载项管理中移除。
-
-两个宿主应分别确认选区保留、窗口焦点、重复点击、无文档情况及移除后的界面。当前已静态检查 XML 和脚本回调，尚未实装到办公软件。
+- 主程序为 Rust x64。Connect.cpp 实现原生 COM 功能区接口，内嵌 customUI.xml。32 位宿主加载 QingFormula.Office32.dll，64 位宿主加载 QingFormula.Office64.dll。安装工具独立运行，办公软件无需为了轻公式加载 .NET。仅在点击时启动同目录的轻公式.exe。命令行只传宿主标识和固定命令，文档名和正文不作为参数。
+- 注册位置为当前用户 Software\Classes 下本组件的 ProgID 和 CLSID，以及 Software\Microsoft\Office\Word\Addins\QingFormula.Ribbon、Software\Kingsoft\Office\WPS\Addins\QingFormula.Ribbon。管理器同时支持 --install 和 --remove。安装不需要 VBA，不改信任策略或第三方加载项。
+- 注册成功后，可在 [Word COMAddIns](https://learn.microsoft.com/en-us/office/vba/api/office.comaddins) 或 [WPS COMAddIns](https://open.wps.cn/documents/app-integration-dev/wps365/client/wpsoffice/jsapi/kso/COMAddIns/obj) 中检查 QingFormula.Ribbon 的 Connect 状态。注册与实际加载是两个步骤。如果未显示，请在文件管理器内从当前用户账户运行管理器，检查文件是否完整并核对宿主的加载项列表。若受版本或组织策略限制，请直接打开编辑器。
+- Word 和 WPS 子目录是 3.2 的早期宏和 JavaScript 示例，不参与构建。无需导入宏或修改脚本。

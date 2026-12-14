@@ -22,7 +22,48 @@ use windows::{
 };
 const HOME: &str = "https://qing.local/index.html";
 const REQUEST: u32 = WM_APP + 11;
+const RIBBON: u32 = WM_APP + 12;
+const COMMANDS: [&str; 8] = [
+    "open",
+    "read",
+    "capture",
+    "mini",
+    "number",
+    "reference",
+    "style",
+    "batch",
+];
+const HOSTS: [&str; 2] = ["word", "wps"];
+
+fn ribbon_args(args: &[String]) -> Result<(usize, usize)> {
+    ensure!(args.len() == 3 && args[0] == "--ribbon", "功能区参数无效");
+    let host = HOSTS
+        .iter()
+        .position(|&v| v == args[1])
+        .context("未知办公软件")?;
+    let action = COMMANDS
+        .iter()
+        .position(|&v| v == args[2])
+        .context("未知功能区命令")?;
+    Ok((host, action))
+}
+
+#[test]
+fn ribbon_commands() {
+    let args = |s: &str| ribbon_args(&s.split_whitespace().map(str::to_owned).collect::<Vec<_>>());
+    assert_eq!(args("--ribbon word open").unwrap(), (0, 0));
+    assert_eq!(args("--ribbon wps batch").unwrap(), (1, 7));
+    for s in [
+        "--ribbon wps insert",
+        "--ribbon word read more",
+        "--ribbon excel open",
+        "--ribbon",
+    ] {
+        assert!(args(s).is_err());
+    }
+}
 thread_local! {
+    static PENDING:Cell<Option<(usize,usize)>>=const{Cell::new(None)};
     static CONTROL:RefCell<Option<ICoreWebView2Controller>>=const{RefCell::new(None)};
     static MESSAGES:RefCell<VecDeque<String>>=const{RefCell::new(VecDeque::new())};
     static SHORTCUT:Cell<bool>=const{Cell::new(false)};
@@ -111,6 +152,16 @@ unsafe extern "system" fn window(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -
         WM_SETFOCUS => {
             if let Some(c) = controller() {
                 let _ = c.MoveFocus(COREWEBVIEW2_MOVE_FOCUS_REASON_PROGRAMMATIC);
+            }
+        }
+        RIBBON => {
+            if wp.0 < HOSTS.len() && (lp.0 as usize) < COMMANDS.len() {
+                PENDING.set(Some((wp.0, lp.0 as usize)));
+                if let Some(c) = controller() {
+                    if let Ok(view) = c.CoreWebView2() {
+                        let _ = view.PostWebMessageAsJson(w!("{\"ribbonWake\":true}"));
+                    }
+                }
             }
         }
         WM_HOTKEY if wp.0 == 754 => {
@@ -204,6 +255,10 @@ fn process(hwnd: HWND, raw: &str, hotkey: bool) -> Result<Value> {
     let mut reply = crate::handle(hwnd, &req, hotkey)?;
     if reply["targets"] == true {
         reply["snipKey"] = json!(SNIP.get());
+        if let Some((host, action)) = PENDING.take() {
+            reply["host"] = json!(HOSTS[host]);
+            reply["ribbon"] = json!(COMMANDS[action]);
+        }
     }
     Ok(reply)
 }
@@ -330,17 +385,21 @@ impl Drop for Apartment {
 }
 
 pub fn run() -> Result<()> {
+    let args = std::env::args().skip(1).collect::<Vec<_>>();
+    if args.first().is_some_and(|s| s == "--ribbon") {
+        PENDING.set(Some(ribbon_args(&args)?));
+    }
     #[cfg(not(feature = "checks"))]
-    if std::env::args_os()
-        .nth(1)
-        .is_some_and(|a| a == "--activate")
-    {
+    if PENDING.get().is_some() || args.first().is_some_and(|s| s == "--activate") {
         unsafe {
-            if let Ok(active) = FindWindowW(w!("QingFormulaRust"), w!("轻公式 3.2  ·  Rust")) {
+            if let Ok(active) = FindWindowW(w!("QingFormulaRust"), w!("轻公式 3.3  ·  Rust")) {
                 if IsIconic(active).as_bool() {
                     let _ = ShowWindow(active, SW_RESTORE);
                 }
                 let _ = SetForegroundWindow(active);
+                if let Some((host, action)) = PENDING.take() {
+                    PostMessageW(Some(active), RIBBON, WPARAM(host), LPARAM(action as isize))?;
+                }
                 return Ok(());
             }
         }
@@ -374,7 +433,7 @@ pub fn run() -> Result<()> {
         let hwnd = CreateWindowExW(
             Default::default(),
             class.lpszClassName,
-            w!("轻公式 3.2  ·  Rust"),
+            w!("轻公式 3.3  ·  Rust"),
             WS_OVERLAPPEDWINDOW,
             (sw - width) / 2,
             ((sh - height) / 2 - 20).max(0),

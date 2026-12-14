@@ -270,11 +270,31 @@ async function send(action){
   host.postMessage(request);
  }catch(e){lock(false);notify(e.message,'error');}
 }
+function fromRibbon(app,cmd){
+ if(busy||document.querySelector('dialog[open]'))return notify('请先完成当前操作，再使用功能区。','error');
+ if(features.editing&&(features.editing.target!==app||features.editing.doc!==targets[app]||!['open','style','mini'].includes(cmd)))
+  return notify('正在替换原公式，请先完成或退出替换。','error');
+ manual=true;$('target').value=app;
+ features.updateDoc();normal();
+ if(cmd==='open'||cmd==='mini'){
+  if(document.body.classList.contains('mini')!==(cmd==='mini'))$('mini').click();
+  field.focus();return;
+ }
+ if(cmd==='reference'||cmd==='batch'){
+  $('paperBtn').click();
+  if(cmd==='batch'&&$('paper').open)$('batchTab').click();
+  return;
+ }
+ const id={read:'readDoc',capture:'snip',number:'numberBtn',style:'styleBtn'}[cmd];
+ if(id)$(id).click();
+}
 host.addEventListener('message',({data})=>{
+ if(data.ribbonWake){if(window.initialized)host.postMessage({action:'ready'});return;}
  if(data.models||data.capture||data.snip||data.paper||typeof data.mini==="boolean")return;
  if(typeof data.hotkey==='boolean')hotkey=data.hotkey;
  if(data.targets){
   targets=data;
+  if(data.ribbon)return fromRibbon(data.host,data.ribbon);
   if(!manual&&!features.editing)$('target').value=data.word&&!data.wps?'word':data.wps&&!data.word?'wps':'';
   features.updateDoc();
   if(!busy)normal();

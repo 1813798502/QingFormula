@@ -2,18 +2,26 @@
 
 在 Windows 上用模板或 LaTeX 输入公式，直接插入 Word 和 WPS 文字。文档里的公式使用原生数学格式（OMML），可以继续编辑。
 
-## 轻公式 3.2
+## 下载轻公式 3.3 · Windows 10 / 11 x64
 
-3.2 增加置顶迷你窗口、符号栏折叠、截图与识别结果左右对照、原生公式样式、书签与 REF 交叉引用、行距保护和正文公式批量格式。点击底部字号调整格式，点击“论文工具”处理当前文档。参见[使用说明](使用说明.txt)和[可选功能区原型](ribbon/README.md)。两个下载包均不安装宏或功能区加载项。
-
-## 下载轻公式 3.2 · Windows 10 / 11 x64
-
-| [3.2 发布页](https://github.com/1813798502/QingFormula/releases/tag/v3.2.0) | 如何选择 |
+| [3.3 发布页](https://github.com/1813798502/QingFormula/releases/tag/v3.3.0) | 如何选择 |
 | --- | --- |
-| [预装轻量模型版 · 34.9 MiB](https://github.com/1813798502/QingFormula/releases/download/v3.2.0/QingFormula-3.2.0-Windows-x64-WithLiteModel.zip) | 推荐。解压后即可离线识别公式 |
-| [按需下载版 · 5.1 MiB](https://github.com/1813798502/QingFormula/releases/download/v3.2.0/QingFormula-3.2.0-Windows-x64-OnDemand.zip) | 不含 OCR 权重，可先使用公式编辑器，需要识别时再下载 |
+| [预装轻量模型版 · 35.0 MiB](https://github.com/1813798502/QingFormula/releases/download/v3.3.0/QingFormula-3.3.0-Windows-x64-WithLiteModel.zip) | 推荐。解压后即可离线识别公式 |
+| [按需下载版 · 5.1 MiB](https://github.com/1813798502/QingFormula/releases/download/v3.3.0/QingFormula-3.3.0-Windows-x64-OnDemand.zip) | 不含 OCR 权重，可先使用公式编辑器，需要识别时再下载 |
 
-两个版本均使用系统的 Microsoft Edge WebView2 运行时。解压到可写的本地文件夹，双击 **轻公式.exe**，保留同目录下的 DLL 和文件夹。无需安装 Rust、.NET、Python 或 LaTeX。
+完整解压到本地可写目录，保留同目录下的 DLL 和文件夹。双击 **轻公式.exe** 可独立使用。两个版本均使用系统的 Microsoft Edge WebView2 运行时，无需安装 Rust、Python 或 LaTeX。
+
+## 新增 Word 和 WPS 文字功能区
+
+两个压缩包都带有可选的 32 位和 64 位原生加载项。解压后不会自动安装。
+
+1. 在固定目录双击 **功能区管理.exe**，选择“是”安装或修复。此工具使用系统的 .NET Framework 4.x，仅为当前用户注册。
+2. 保存文档并重新启动 Word 或 WPS 文字。打开“轻公式”选项卡，即可编辑公式、读取原生公式、截图识别或开启迷你窗口。
+3. “论文排版”组可设置公式编号、管理交叉引用、调整样式或批量统一正文公式格式。多个同类进程同时运行时，请在插入前核对编辑器底部的文档名。
+
+移动目录后请在新位置重新安装。需要移除时，运行管理工具并选择“否”。详见[功能区说明](ribbon/README.md)。
+
+## 截图识别和论文工具
 
 按 Ctrl + Alt + S 框选并离线识别公式。可在“截图识别”顶部的模型菜单中按需下载、导入、切换、移除和重新安装权重。轻量模式使用 [Pix2Text-MFR INT8](https://huggingface.co/allahurodrigues/pix2text-mfr-int8-kv)，高精度模式使用 [Pix2Text-MFR FP32](https://huggingface.co/breezedeus/pix2text-mfr)。自定义来源需要提供完全一致的权重。两种模式共用词表，识别结果请校对。
 
@@ -45,5 +53,5 @@ x=\frac{-b\pm\sqrt{b^2-4ac}}{2a}
 
 使用 Rust 实现窗口、Word/WPS 自动化、公式转换、DOCX 生成、截图和剪贴板处理。界面使用 MathLive、MathJax，识别使用本地 ONNX Runtime Web。
 
-[构建与测试](BUILD.md) · [第三方许可](licenses) · [3.1 历史版本](https://github.com/1813798502/QingFormula/releases/tag/v3.1.0) · [3.0 历史版本](https://github.com/1813798502/QingFormula/releases/tag/v3.0.0) · [2.0 历史版本](https://github.com/1813798502/QingFormula/releases/tag/v2.0.0)
+[构建与测试](BUILD.md) · [第三方许可](licenses) · [3.2 历史版本](https://github.com/1813798502/QingFormula/releases/tag/v3.2.0) · [3.1 历史版本](https://github.com/1813798502/QingFormula/releases/tag/v3.1.0) · [3.0 历史版本](https://github.com/1813798502/QingFormula/releases/tag/v3.0.0) · [2.0 历史版本](https://github.com/1813798502/QingFormula/releases/tag/v2.0.0)
 
