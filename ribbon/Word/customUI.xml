@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<customUI xmlns="http://schemas.microsoft.com/office/2006/01/customui">
+ <ribbon><tabs><tab id="QingFormulaTab" label="轻公式">
+  <group id="QingFormulaGroup" label="公式编辑">
+   <button id="QingFormulaShow" label="唤起轻公式" onAction="ShowQingFormulaRibbon" size="large" imageMso="EquationInsert"/>
+  </group>
+ </tab></tabs></ribbon>
+</customUI>

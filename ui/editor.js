@@ -1,6 +1,9 @@
 'use strict';
 const $=id=>document.getElementById(id), field=$('field'), tex=$('tex'), host=window.chrome.webview;
 const icons={
+book:'M12 6Q7 2 2 5V20Q7 17 12 21Q17 17 22 20V5Q17 2 12 6V21',
+mini:'M4 4H20V20H4ZM11 12H17V17H11Z',
+up:'M6 15l6-6 6 6',
 clock:'M3 11a9 9 0 1 1 2 7M3 5v6h6M12 7v5l3 2',
 pin:'M9 4h6l-1 7 4 3v1H6v-1l4-3zM12 15v6M8 4h8',
 help:'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M9.5 9a2.5 2.5 0 1 1 4 2c-1 .7-1.5 1-1.5 2M12 16h.01',
@@ -155,10 +158,10 @@ function normal(){
  if(features.editing){notify('正在编辑 '+features.editing.doc+' 的原公式，核对后按 Ctrl + Enter 替换。','ok');return;}
  const id=$('target').value;
  const label=id==='wps'?'WPS 文字':'Word';
- if(id&&targets[id])notify('将插入 '+label+' · '+targets[id]+'　　Ctrl + Enter 插入'+(hotkey?'　·　Ctrl + Alt + Q 唤起':''));
+ if(id&&targets[id])notify(label+' · '+targets[id]);
  else if(id)notify('未检测到 '+label+' 文档。请切换到目标文档，单击插入位置后返回。');
  else if(targets.wps&&targets.word)notify('Word 和 WPS 文字均已打开，请在左下角选择目标软件。');
- else notify('打开 Word 或 WPS 文字文档后切回此处，也可直接导出 DOCX。');
+ else notify('请打开 Word 或 WPS 文档');
 }
 function unbox(s){
  s=s.trim();
@@ -206,20 +209,19 @@ $('history').onclick=()=>{
 $('help').onclick=()=>{
  const panel=popup('使用帮助');
  for(const text of [
- '截图识别 · 按 Win + Shift + S 框选单个公式，在轻公式里按 Ctrl + V。可以在原图上拖动重新框选，核对 LaTeX 后点“放入编辑区”。识别在本机进行，请特别检查上下标、数字和括号。',
+ '迷你模式保持窗口置顶，点“展开”返回。点击符号栏右侧箭头可收起模板。点底部带色点的字号设置输出格式。',
  '① 在 Word 或 WPS 文字里打开可编辑的 DOCX，单击需要放公式的位置，切回轻公式。'+(hotkey?'也可以按 Ctrl + Alt + Q 唤起窗口。':''),
  '② 选择模板，依次填写方框。按 Tab 跳到下一处，用方向键退出分式或上下标。也可以直接在下方粘贴 LaTeX。',
  '③ 在左下角选对软件和字号，确认该软件当前文档后按 Ctrl + Enter。插入的公式可直接在文档中修改。',
  '截图识别　Ctrl + Alt + S 框选屏幕，Esc 取消。也可粘贴或选择图片。在“识别模型”里切换、下载和移除模型。',
- '二次编辑　在文档中选中单个原生公式，点“读取选中公式”。修改后点“替换原公式”。如需保留原式另行插入，先点“退出替换”。',
+ '二次编辑　在文档中选中单个原生公式，点“读取公式”。修改后点“替换原公式”。如需保留原式另行插入，先点“退出替换”。',
  '编号　默认关闭。开启后，在空白段落中插入，序号按成功写入的次数递增。移动或删除公式后可修改下一序号。',
- '演示文稿和表格可用“复制高清图片”，然后按 Ctrl + V。图片可回到最近使用中修改并重新生成。导出菜单也能保存 DOCX 或透明 PNG。',
+ '论文工具　可引用带书签的编号。旧文档可只选中编号文字，点“标记已有编号”。批量格式只应用于当前文档正文内的原生公式。',
+ '演示文稿和表格可用“导出 → 复制高清图片”，然后按 Ctrl + V。图片可回到最近使用中修改并重新生成。导出菜单也能保存 DOCX 或透明 PNG。',
  '编辑器支持常用数学 LaTeX。自定义宏和特殊环境可能无法转换，请核对结果。当前草稿和最近 30 条公式只保存在本机。'
  ]){const p=document.createElement('p');p.textContent=text;panel.append(p);}
 };
-for(const n of [8,9,10,11,12,14,16,18,20,22,24,26,28,32,36,40,48])$('size').add(new Option(n+' pt',n));
-$('size').value=localStorage.getItem('size')||'12';
-$('size').onchange=()=>localStorage.setItem('size',$('size').value);
+
 $('target').onchange=()=>{manual=!!$('target').value;host.postMessage({action:'ready'});normal();};
 window.addEventListener('focus',()=>{if(window.initialized&&!busy)host.postMessage({action:'ready'});});
 function normalize(latex){
@@ -234,13 +236,13 @@ function convert(latex){
  if(err)throw Error('请检查 LaTeX。'+(err.getAttribute('data-mjx-error')||err.textContent).slice(0,120));
  return math;
 }
-async function renderPNG(latex,size){
+async function renderPNG(latex,size,color="black"){
  const svg=MathJax.tex2svg(normalize(latex),{display:true}).querySelector('svg');
  const [, ,w,h]=svg.getAttribute('viewBox').split(/\s+/).map(Number);
  const scale=size*384/72/1000, width=Math.ceil(w*scale), height=Math.ceil(h*scale);
  if(!width||!height||width>16000||height>10000||width*height>12000000)throw Error('图片尺寸超出限制，请缩小字号或拆分公式。');
  svg.setAttribute('width',width);svg.setAttribute('height',height);
- svg.style.color='black';
+ svg.style.color=color;
  const image=new Image();
  const url=URL.createObjectURL(new Blob([new XMLSerializer().serializeToString(svg)],{type:'image/svg+xml'}));
  try{
@@ -258,18 +260,18 @@ async function send(action){
  lock(true);
  try{
   const target=$('target').value;
-  const request={action,latex:last,size:+$('size').value,target,expected:targets[target]};
+  const request={action,latex:last,...paperUI.style(),target,expected:targets[target]};
   features.prepare(request);
   if(action!=='copy'){
    notify('正在转换公式…');
    request.math=convert(last);
-   if(['png','savepng'].includes(action))request.image=await renderPNG(last,request.size);
+   if(['png','savepng'].includes(action))request.image=await renderPNG(last,request.size,request.color);
   }
   host.postMessage(request);
  }catch(e){lock(false);notify(e.message,'error');}
 }
 host.addEventListener('message',({data})=>{
- if(data.models||data.capture||data.snip)return;
+ if(data.models||data.capture||data.snip||data.paper||typeof data.mini==="boolean")return;
  if(typeof data.hotkey==='boolean')hotkey=data.hotkey;
  if(data.targets){
   targets=data;
@@ -294,7 +296,7 @@ window.addEventListener('keydown',e=>{
  if(e.ctrlKey&&e.key==='Enter'){e.preventDefault();e.stopPropagation();send('insert');}
 },true);
 window.addEventListener('DOMContentLoaded',()=>MathJax.startup.promise.then(()=>{
- for(const name of Object.keys(palettes))button($('tabs'),name,()=>selectTab(name));
+ for(const name of Object.keys(palettes))button($('tabs'),name,()=>{selectTab(name);paperUI.expand();});
  selectTab('常用');
  for(const [name,code] of Object.entries(examples))button($('samples'),name,()=>replaceFormula(code));
  loadTex(localStorage.getItem('draft')||'');

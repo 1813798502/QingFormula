@@ -24,6 +24,7 @@ fn handle(hwnd: HWND, req: &Value, hotkey: bool) -> Result<Value> {
         .and_then(|n| u32::try_from(n).ok())
         .unwrap_or(12);
     Ok(match action {
+        "mini" => desktop::mini(hwnd, req["enabled"] == true, req["pin"] == true)?,
         "capture" => match capture::start(hwnd) {
             Ok(image) => json!({"capture":true,"image":image}),
             Err(e) => json!({"capture":true,"error":format!("{e:#}")}),
@@ -67,10 +68,13 @@ fn handle(hwnd: HWND, req: &Value, hotkey: bool) -> Result<Value> {
                 ok("已导出透明 PNG")
             }
         }
+        "paper" => office::paper::handle(req, size)
+            .unwrap_or_else(|e| json!({"paper":true,"error":format!("{e:#}")})),
         "docx" | "insert" | "read" | "replace" => {
+            let style = math::Style::from_request(req, size)?;
             let number = req["number"].as_str();
             if action == "docx" {
-                let bytes = math::with_number(field("math")?, size, number, 8306)?;
+                let bytes = math::styled(field("math")?, &style, number, 8306)?;
                 output::save(hwnd, "docx", &bytes)?;
                 json!({"ok":true,"msg":"已导出可编辑 DOCX","numbered":number.is_some()})
             } else {
@@ -85,11 +89,12 @@ fn handle(hwnd: HWND, req: &Value, hotkey: bool) -> Result<Value> {
                     anyhow::ensure!(doc == field("expected")?, "文档已切换，请重新读取");
                     return Ok(json!({"read":app.read()?,"doc":doc,"target":field("target")?}));
                 }
-                let bytes = if number.is_some() {
-                    math::with_number(field("math")?, size, number, app.width())?
-                } else {
-                    math::docx(field("math")?, size)?
-                };
+                let bytes = math::styled(
+                    field("math")?,
+                    &style,
+                    number,
+                    if number.is_some() { app.width() } else { 8306 },
+                )?;
                 let name = app.write(
                     &bytes,
                     req["expected"]
@@ -120,7 +125,7 @@ fn main() {
             MessageBoxW(
                 None,
                 &HSTRING::from(msg),
-                w!("轻公式 3.1"),
+                w!("轻公式 3.2"),
                 MB_OK | MB_ICONERROR,
             );
         }

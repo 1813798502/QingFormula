@@ -26,9 +26,56 @@ thread_local! {
     static CONTROL:RefCell<Option<ICoreWebView2Controller>>=const{RefCell::new(None)};
     static MESSAGES:RefCell<VecDeque<String>>=const{RefCell::new(VecDeque::new())};
     static SHORTCUT:Cell<bool>=const{Cell::new(false)};
+    static NORMAL:Cell<Option<WINDOWPLACEMENT>>=const{Cell::new(None)};
     static SNIP:Cell<bool>=const{Cell::new(false)};
 }
 
+pub fn mini(hwnd: HWND, enabled: bool, pinned: bool) -> Result<Value> {
+    unsafe {
+        if enabled && NORMAL.get().is_none() {
+            let mut old = WINDOWPLACEMENT {
+                length: std::mem::size_of::<WINDOWPLACEMENT>() as u32,
+                ..Default::default()
+            };
+            GetWindowPlacement(hwnd, &mut old)?;
+            if IsZoomed(hwnd).as_bool() {
+                let _ = ShowWindow(hwnd, SW_RESTORE);
+            }
+            let mut r = RECT::default();
+            GetWindowRect(hwnd, &mut r)?;
+            let dpi = GetDpiForWindow(hwnd).max(96) as i32;
+            let w = 535 * dpi / 96;
+            let h = 322 * dpi / 96;
+            NORMAL.set(Some(old));
+            if let Err(e) = SetWindowPos(
+                hwnd,
+                Some(HWND_TOPMOST),
+                r.right - w,
+                r.top,
+                w,
+                h,
+                SWP_NOACTIVATE,
+            ) {
+                NORMAL.set(None);
+                return Err(e.into());
+            }
+        } else if !enabled {
+            if let Some(saved) = NORMAL.take() {
+                SetWindowPlacement(hwnd, &saved)?;
+                SetWindowPos(
+                    hwnd,
+                    Some(if pinned { HWND_TOPMOST } else { HWND_NOTOPMOST }),
+                    0,
+                    0,
+                    0,
+                    0,
+                    SWP_NOSIZE | SWP_NOMOVE | SWP_NOACTIVATE,
+                )?;
+            }
+        }
+        Ok(json!({"mini":NORMAL.get().is_some()}))
+    }
+}
 fn controller() -> Option<ICoreWebView2Controller> {
     CONTROL.with(|c| c.borrow().clone())
 }
@@ -38,9 +85,14 @@ unsafe extern "system" fn window(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -
         WM_GETMINMAXINFO => {
             let dpi = GetDpiForWindow(hwnd).max(96) as i32;
             let info = &mut *(lp.0 as *mut MINMAXINFO);
+            let (mw, mh) = if NORMAL.get().is_some() {
+                (460, 280)
+            } else {
+                (710, 575)
+            };
             info.ptMinTrackSize = POINT {
-                x: (710 * dpi / 96).min(GetSystemMetrics(SM_CXSCREEN)),
-                y: (575 * dpi / 96).min(GetSystemMetrics(SM_CYSCREEN)),
+                x: (mw * dpi / 96).min(GetSystemMetrics(SM_CXSCREEN)),
+                y: (mh * dpi / 96).min(GetSystemMetrics(SM_CYSCREEN)),
             };
         }
         WM_SIZE => {
@@ -117,7 +169,29 @@ fn process(hwnd: HWND, raw: &str, hotkey: bool) -> Result<Value> {
     }
     #[cfg(feature = "checks")]
     if req["action"] == "verify" {
-        let outcome = crate::capture::verify(hwnd).and_then(|_| crate::checks::run(&req));
+        let outcome = (|| -> Result<()> {
+            let mut r = RECT::default();
+            let mut small = RECT::default();
+            let mut restored = RECT::default();
+            unsafe {
+                GetWindowRect(hwnd, &mut r)?;
+            }
+            mini(hwnd, true, false)?;
+            unsafe {
+                GetWindowRect(hwnd, &mut small)?;
+            }
+            mini(hwnd, false, false)?;
+            unsafe {
+                GetWindowRect(hwnd, &mut restored)?;
+            }
+            ensure!(
+                small.right - small.left < r.right - r.left && restored == r,
+                "mini window sizing"
+            );
+            println!("PASS mini window geometry restored");
+            crate::capture::verify(hwnd)?;
+            crate::checks::run(&req)
+        })();
         if let Err(ref e) = outcome {
             eprintln!("FAILED {e:#}");
             std::process::exit(1);
@@ -256,6 +330,21 @@ impl Drop for Apartment {
 }
 
 pub fn run() -> Result<()> {
+    #[cfg(not(feature = "checks"))]
+    if std::env::args_os()
+        .nth(1)
+        .is_some_and(|a| a == "--activate")
+    {
+        unsafe {
+            if let Ok(active) = FindWindowW(w!("QingFormulaRust"), w!("轻公式 3.2  ·  Rust")) {
+                if IsIconic(active).as_bool() {
+                    let _ = ShowWindow(active, SW_RESTORE);
+                }
+                let _ = SetForegroundWindow(active);
+                return Ok(());
+            }
+        }
+    }
     let base = std::env::current_exe()?
         .parent()
         .context("缺少程序目录")?
@@ -285,7 +374,7 @@ pub fn run() -> Result<()> {
         let hwnd = CreateWindowExW(
             Default::default(),
             class.lpszClassName,
-            w!("轻公式 3.1  ·  Rust"),
+            w!("轻公式 3.2  ·  Rust"),
             WS_OVERLAPPEDWINDOW,
             (sw - width) / 2,
             ((sh - height) / 2 - 20).max(0),

@@ -90,8 +90,8 @@ const features=(()=>{
  function message(text,error=false){$('modelMsg').textContent=text;$('modelMsg').className=error?'bad':'';}
  const mb=n=>(n/1000000).toFixed(1)+' MB';
  function modelLabel(){
-  $('ocrModel').textContent=current?'本机离线 · '+title(current):'请安装模型';
-  $('modelsBtn').title=current?'当前模型 · '+title(current):'未安装模型';
+  $('ocrModel').textContent=current?'模型 · '+title(current):'安装模型';
+  $('modelsBtn').title='管理识别模型';
  }
  function render(){
   if(!state)return;
@@ -172,7 +172,7 @@ const features=(()=>{
   $('customRow').hidden=$('modelSource').value!=='custom';
   $('localTip').hidden=$('modelSource').value!=='local';render();
  };
- $('modelsBtn').onclick=$('ocrModel').onclick=()=>{
+ $('modelsBtn').onclick=()=>{
   confirmRemove='';if(!testing)message('模型保存在程序目录 ui/ocr 内。请将程序解压至可写位置。');
   render();$('models').showModal();host.postMessage({action:'modelList'});
  };

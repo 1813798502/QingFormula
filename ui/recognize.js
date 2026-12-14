@@ -8,7 +8,7 @@
  function open(){
   if(busy)return;
   if(!dlg.open){dlg.showModal();dlg.scrollTop=0;}
-  $('ocrNote').textContent=tex.value.trim()?'确认后将替换编辑区当前公式。':'校对后再放入编辑区，图片不会保存。';
+  $('ocrNote').textContent=tex.value.trim()?'确认后将替换编辑区当前公式。':'图片仅在本机处理。';
  }
  function stop(){
   clearTimeout(timeout);
@@ -41,7 +41,7 @@
    const node=MathJax.tex2svg(normalize(code),{display:true}).querySelector('svg');
    if(!node||!math)throw Error('公式不完整');
    view.append(node);use.disabled=false;
-   say(warning?'部分符号可能有误，请核对数字、括号和上下标。':'请对照原图核对结果，可以直接修改下方 LaTeX。',warning?'warn':'');
+   say(warning?'部分符号可能有误，请核对数字、括号和上下标。':'请核对识别结果。',warning?'warn':'');
   }catch(e){say(String(e.message).slice(0,135),'warn');view.textContent='请修改下方 LaTeX 后再确认';}
  }
  function loadWorker(){
@@ -130,7 +130,7 @@
  function detect(){
   invalidate();
   try{
-   if(!features.current)throw Error('请点上方“请安装模型”，下载并启用后再点“重新识别”。');
+   if(!features.current)throw Error('请点上方“安装模型”，下载并启用后再点“重新识别”。');
    const gray=preprocess();
    say(worker?'正在识别…':'正在加载本机公式识别模型…','busy');
    working=true;$('ocrRetry').disabled=true;
@@ -139,7 +139,7 @@
   }catch(e){stop();say(e.message,'warn');}
  }
  async function accept(file){
-  if(!file||busy||$('popup').open)return;
+  if(!file||busy||document.querySelector('dialog[open]:not(#recognition)'))return;
   open();invalidate();const id=++loadId;
   if(!/^image\/(png|bmp|jpeg|webp)$/i.test(file.type)||file.size>22*1024*1024){
    say('请选择 22 MB 以内的 PNG、JPG、BMP 或 WebP 图片。','warn');return;

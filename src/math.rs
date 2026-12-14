@@ -25,8 +25,43 @@ fn kind<'a, 'b: 'a>(n: Node<'a, 'b>) -> &'a str {
 fn text<'a, 'b: 'a>(n: Node<'a, 'b>) -> &'a str {
     n.text().unwrap_or_default()
 }
+pub struct Style {
+    pub pt: u32,
+    pub font: String,
+    pub color: String,
+}
+impl Style {
+    pub fn from_request(req: &serde_json::Value, pt: u32) -> Result<Self> {
+        let font = req["font"].as_str().unwrap_or("Cambria Math").trim();
+        let color = req["color"]
+            .as_str()
+            .unwrap_or("#000000")
+            .trim_start_matches('#');
+        ensure!(
+            (6..=72).contains(&pt)
+                && !font.is_empty()
+                && font.encode_utf16().count() < 64
+                && !font.contains(char::is_control),
+            "请核对字体和字号"
+        );
+        ensure!(
+            color.len() == 6 && color.bytes().all(|x| x.is_ascii_hexdigit()),
+            "颜色格式不正确"
+        );
+        Ok(Self {
+            pt,
+            font: font.into(),
+            color: color.to_ascii_uppercase(),
+        })
+    }
+    pub fn bgr(&self) -> i32 {
+        (u32::from_str_radix(&self.color, 16).unwrap().swap_bytes() >> 8) as i32
+    }
+}
 struct Converter {
     half_points: u32,
+    font: String,
+    color: String,
 }
 
 impl Converter {
@@ -56,7 +91,9 @@ impl Converter {
             );
         }
         format!(
-            r#"<m:r><m:rPr>{pr}</m:rPr><w:rPr><w:rFonts w:ascii="Cambria Math" w:hAnsi="Cambria Math"/><w:sz w:val="{}"/></w:rPr><m:t xml:space="preserve">{}</m:t></m:r>"#,
+            r#"<m:r><m:rPr>{pr}</m:rPr><w:rPr><w:rFonts w:ascii="{0}" w:hAnsi="{0}" w:eastAsia="{0}" w:cs="{0}"/><w:color w:val="{1}"/><w:sz w:val="{2}"/></w:rPr><m:t xml:space="preserve">{3}</m:t></m:r>"#,
+            self.font,
+            self.color,
             self.half_points,
             xml(s)
         )
@@ -181,7 +218,12 @@ impl Converter {
     }
 }
 
+#[cfg(any(feature = "checks", test))]
 pub fn document_xml(input: &str, pt: u32) -> Result<String> {
+    styled_xml(input, &Style::from_request(&serde_json::Value::Null, pt)?)
+}
+fn styled_xml(input: &str, style: &Style) -> Result<String> {
+    let pt = style.pt;
     ensure!(
         (6..=72).contains(&pt) && input.len() <= 2_000_000,
         "请检查公式长度和字号"
@@ -210,6 +252,8 @@ pub fn document_xml(input: &str, pt: u32) -> Result<String> {
     }
     let body = Converter {
         half_points: 2 * pt,
+        font: xml(&style.font),
+        color: style.color.clone(),
     }
     .node(root)?;
     ensure!(body.contains("<m:t "), "请先输入公式");
@@ -217,11 +261,21 @@ pub fn document_xml(input: &str, pt: u32) -> Result<String> {
         r#"<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math"><w:body><w:p><m:oMath>{body}</m:oMath></w:p></w:body></w:document>"#
     ))
 }
+#[cfg(any(feature = "checks", test))]
 pub fn docx(input: &str, pt: u32) -> Result<Vec<u8>> {
     with_number(input, pt, None, 8306)
 }
+#[cfg(any(feature = "checks", test))]
 pub fn with_number(input: &str, pt: u32, number: Option<&str>, width: i32) -> Result<Vec<u8>> {
-    let mut document = document_xml(input, pt)?;
+    styled(
+        input,
+        &Style::from_request(&serde_json::Value::Null, pt)?,
+        number,
+        width,
+    )
+}
+pub fn styled(input: &str, style: &Style, number: Option<&str>, width: i32) -> Result<Vec<u8>> {
+    let mut document = styled_xml(input, style)?;
     if let Some(label) = number {
         ensure!(
             !label.is_empty() && label.chars().count() <= 40 && !label.contains(char::is_control),
@@ -292,6 +346,26 @@ mod tests {
             12
         )
         .is_err());
+    }
+    #[test]
+    fn style_in_native_docx() {
+        let style = Style::from_request(
+            &serde_json::json!({"color":"#2045a1","font":"Times New Roman"}),
+            15,
+        )
+        .unwrap();
+        let input = wrap("<mfrac><mi>x</mi><mn>2</mn></mfrac>");
+        let bytes = styled(&input, &style, Some("（2-1）"), 8700).unwrap();
+        let mut z = zip::ZipArchive::new(Cursor::new(bytes)).unwrap();
+        let mut xml = String::new();
+        z.by_name("word/document.xml")
+            .unwrap()
+            .read_to_string(&mut xml)
+            .unwrap();
+        assert_eq!(xml.matches(r#"w:ascii="Times New Roman""#).count(), 2);
+        assert_eq!(xml.matches(r#"<w:color w:val="2045A1""#).count(), 2);
+        assert_eq!(xml.matches(r#"<w:sz w:val="30""#).count(), 2);
+        assert!(Style::from_request(&serde_json::json!({"color":"red"}), 12).is_err());
     }
     #[test]
     fn optional_number_escapes_label_and_uses_page_width() {

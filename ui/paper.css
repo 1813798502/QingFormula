@@ -1,0 +1,63 @@
+header{min-height:54px}
+.navline{display:flex;align-items:center;border-bottom:1px solid #eaf0f0;margin:0 12px}
+#tabs{margin:0;flex:1;border:0;scrollbar-width:thin}
+#tabs button{padding-inline:9px}
+#fold{padding:0 7px;color:var(--dim)}
+#fold[aria-expanded=false] i{transform:rotate(180deg)}
+.palette:has(#keys[hidden]) .navline{border:0}
+#menu{right:140px;z-index:9}
+#styleBtn{gap:9px}
+#inkDot{width:11px;height:11px;border-radius:50%;box-shadow:0 0 0 1px #0001}
+#paperDoc{font-size:13px;color:var(--dim);overflow-wrap:anywhere}
+#paperTabs{display:flex;border-bottom:1px solid var(--line);margin:14px 0}
+#paperTabs button{background:transparent;border:0;border-bottom:2px solid transparent;border-radius:0}
+#paperTabs button[aria-pressed=true]{color:var(--brand);border-color:var(--brand);font-weight:600}
+#paperStatus:not(:empty){padding:12px 0 3px;color:#a44924;font-size:13px}
+.summary,.colors,#swatches{display:flex;align-items:center;gap:10px}
+.summary{justify-content:space-between;margin:8px 0;font-size:13px;overflow-wrap:anywhere}
+.stylePreview{background:#f5f8f9;display:grid;place-items:center;min-height:88px;margin:6px 0 16px;border-radius:9px}
+.colors{width:68%;justify-content:space-between}
+#ink{width:64px;padding:2px;height:31px;cursor:pointer}
+#swatches button{width:22px;height:22px;min-height:0;border-radius:50%;padding:0;border:2px solid white;box-shadow:0 0 0 1px #e5ebeb}
+#swatches button[aria-pressed=true]{box-shadow:0 0 0 2px var(--brand)}
+#modelsBtn{font-size:12px;padding-inline:8px;color:var(--brand)}
+.compareTitle{display:none}
+#recognition:has(#ocrResult:not([hidden])){width:min(960px,96vw)}
+#recognition:has(#ocrResult:not([hidden])) .ocrBody{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);column-gap:14px}
+.ocrBody:has(#ocrResult:not([hidden])) .compareTitle{display:block;font-size:13px;margin:5px 0 9px}
+.ocrBody:has(#ocrResult:not([hidden])) #ocrArea,#ocrView{height:clamp(136px,29vh,235px);max-height:none}
+#ocrView{font-size:clamp(26px,4vw,38px);place-items:safe center}
+#modelsBtn{background:var(--faint);padding:0 9px;min-height:27px}
+#modelsBtn #ocrModel{padding:0;margin:0;min-height:0}
+#ocrView svg{max-width:100%;max-height:100%;height:auto}
+.ocrBody:has(#ocrResult:not([hidden])) #ocrCanvas{max-height:min(168px,23vh)}
+#ocrBar{flex-wrap:wrap}
+#ocrBar button{padding-inline:6px}
+#ocrStatus,#ocrFoot{grid-column:1/-1}
+#ocrStatus{grid-row:2;min-height:34px;padding:8px 0}
+#ocrFoot{grid-row:3;border-top:1px solid var(--line)}
+#ocrResult{grid-row:1;grid-column:2;min-width:0}
+#ocrOptions button{padding-inline:6px}
+#ocrTex{resize:vertical;max-height:25vh}
+#ocrFoot #ocrNote{max-width:50%}
+#msg{white-space:nowrap;text-overflow:ellipsis;overflow:hidden;max-width:100%}
+.mini header{min-height:38px;gap:3px;padding-inline:12px}
+.mini .logo{width:25px;height:25px;font:700 20px/25px "Cambria Math",serif;border-radius:7px;padding:0}
+.mini h1{font-size:15px;margin:0 0 0 4px}
+.mini #pin,.mini #help,.mini #paperBtn,.mini .palette,.mini #samples,.mini .source,.mini #minus,.mini #plus,.mini #zoom,.mini .row label,.mini #export,.mini #menu,.mini #history,.mini .card .tools b{display:none}
+.mini main{padding:7px 10px 0;gap:0}
+.mini .card{min-height:90px}
+.mini .stage{min-height:55px;padding:0 8px}
+.mini math-field{max-height:calc(100vh - 162px);font-size:24px!important}
+.mini .card .tools{padding:3px 6px 0}
+.mini footer{padding:0 10px 8px}
+.mini #msg{font-size:11px;min-height:22px;padding:4px 2px}
+.mini .row{gap:5px}
+.mini .row button,.mini .row select{padding:0 8px;min-height:33px;font-size:13px}
+.mini #target{max-width:102px}
+#numberBtn{max-width:126px}
+.mini #numberBtn{max-width:108px}
+.mini header button{min-height:28px}
+@media(max-width:820px){#tabs{gap:2px}#tabs button{padding-inline:5px;font-size:13px}#menu{right:115px}#ocrBar span:first-child{display:none}}
+@media(max-width:640px){#recognition:has(#ocrResult:not([hidden])) .ocrBody{display:block}#ocrFoot{margin-top:8px}}
+@media(max-height:590px){body:not(.mini) #samples{display:none}body:not(.mini) header{min-height:44px}body:not(.mini) .stage math-field{max-height:23vh}}

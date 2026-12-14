@@ -7,6 +7,7 @@ use windows::{
 };
 
 pub struct App(IDispatch);
+pub mod paper;
 struct Snapshot {
     doc: windows::core::IUnknown,
     name: String,
@@ -17,6 +18,7 @@ struct Snapshot {
 }
 thread_local! {static ORIGINAL:std::cell::RefCell<Option<Snapshot>>=const{std::cell::RefCell::new(None)};}
 pub fn forget() {
+    paper::clear();
     ORIGINAL.with(|slot| slot.borrow_mut().take());
 }
 impl App {
@@ -221,6 +223,7 @@ impl App {
             }
             (start, start)
         };
+        let spacing = paper::Spacing::read(&sel);
         let undo = self.child("UndoRecord").ok().filter(|u| {
             u.method("StartCustomRecord", vec!["插入轻公式".into()])
                 .is_ok()
@@ -288,9 +291,15 @@ impl App {
                 for (pos, align) in [(pts / 2., 1i32), (pts, 2i32)] {
                     stops.method("Add", vec![pos.into(), align.into(), 0i32.into()])?;
                 }
+                // A missing bookmark must not make a successful insertion look like a failure.
+                range.set_range(last - label.encode_utf16().count() as i32, last)?;
+                let _ = paper::bookmark(&doc, &range);
             }
             Ok(())
         })();
+        if result.is_ok() {
+            spacing.restore(&sel);
+        }
         if let Some(u) = undo {
             let _ = u.method("EndCustomRecord", vec![]);
         }
@@ -326,6 +335,10 @@ pub fn verify(wps: bool, docs: &[Vec<u8>]) -> Result<String> {
         );
         range.set_range(1, 1)?;
         range.method("Select", vec![])?;
+        let para = app.child("Selection")?.child("ParagraphFormat")?;
+        para.put("LineSpacingRule", 4i32.into())?;
+        para.put("LineSpacing", 26f32.into())?;
+        para.put("SpaceAfter", 7f32.into())?;
         for (i, doc) in docs.iter().enumerate() {
             ensure!(app.name()? == name, "Test document inactive");
             if i > 0 {
@@ -334,6 +347,14 @@ pub fn verify(wps: bool, docs: &[Vec<u8>]) -> Result<String> {
             }
             app.insert(doc, &name)?;
         }
+        let after = app.child("Selection")?.child("ParagraphFormat")?;
+        ensure!(
+            after.int("LineSpacingRule")? == 4
+                && (after.float("LineSpacing")? - 26.).abs() < 0.1
+                && (after.float("SpaceAfter")? - 7.).abs() < 0.1,
+            "paragraph spacing changed on insert"
+        );
+        println!("PASS preserve original paragraph spacing on insert");
         let txt = d.child("Content")?.string("Text")?;
         ensure!(
             txt.starts_with('A') && txt.ends_with("B\r"),
@@ -409,6 +430,7 @@ pub fn verify(wps: bool, docs: &[Vec<u8>]) -> Result<String> {
             "replace damaged number"
         );
         println!("PASS preserved label after re-edit");
+        paper::verify(&app, &d)?;
         Ok(format!(
             "{} editable, one paragraph, text & selection protected",
             docs.len()
